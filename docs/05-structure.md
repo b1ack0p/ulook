@@ -1,0 +1,168 @@
+# ulook 1.0 — 5. Structure
+
+Index: [README.md](README.md). The structure is decided (D21, D30, D32, D76).
+The checks named in the tables have passed
+([07-verification.md](07-verification.md), 7.2).
+
+## 5.1 Idea
+
+GNOME programs find themes, icons, sounds, extensions, session files
+and settings lists by searching a list of data folders. The Ubuntu
+session is started with one more folder at the front of that list. That
+folder holds Ubuntu's files. Debian's own session is started without
+it and therefore reads none of them.
+
+```
+login screen
+ ├─ Debian's session ── data folders: Debian's
+ └─ Ubuntu session ──── data folders: the look's folder, then Debian's
+                        settings:     user's own, then Ubuntu's defaults
+```
+
+## 5.2 Paths
+
+| Path | Content | Kind |
+|---|---|---|
+| `/usr/local/share/ulook/` | the look's folder: everything below | folder |
+| `…/share/` | the data folder put in front for the Ubuntu session | Ubuntu's files |
+| `…/share/themes/`, `icons/`, `sounds/` | Yaru | Ubuntu's files, except the icon of the dock's applications button and the icons named after the distributor, which are Debian's logo (D73) |
+| `…/share/backgrounds/` | wallpapers | Ubuntu's files |
+| `…/share/gnome-background-properties/` | wallpaper lists | generated (D21) |
+| `…/share/gnome-shell/theme/` | Yaru's Shell style | Ubuntu's files |
+| `…/share/gnome-shell/extensions/` | the four extensions | Ubuntu's files |
+| `…/share/gnome-shell/modes/` | Shell mode | generated (D21) |
+| `…/share/gnome-session/sessions/` | session definition | Ubuntu's file |
+| `…/share/glib-2.0/schemas/` | settings lists that the placed extensions name, and their compiled form | Ubuntu's files; compiled by GNOME's tool |
+| `…/fonts/` | Ubuntu's fonts, in the folders they have below `/usr/share/fonts` | Ubuntu's files |
+| `…/fontconfig/fonts.conf` | font configuration of the session (D76) | generated |
+| `…/fontconfig/conf.d/` | the configuration files that Ubuntu's font packages switch on | Ubuntu's files, paths fitted |
+| `…/dconf/profile` | settings profile of the session | generated |
+| `…/dconf/own` | a second profile that names the session's settings database alone, without the defaults; used by `--reset` and `--uninstall` to show and clear the user's own values | generated |
+| `…/dconf/defaults.d/`, `…/dconf/defaults` | Ubuntu's default values as text, and their compiled form | generated |
+| `…/state` | release in use, Shell major version, date; for each Ubuntu package its name, version, file, size and checksum; the Debian packages the script itself installed, dependencies included; the user whose default session the install set and what that user's record held before (D62); carried over when the folder is rebuilt (D59) | generated |
+| `…/manifest` | every path written outside the look's folder; a path is entered before it is written (D57) | generated |
+| marker file | written first into every folder the script creates (look's folder, staging folder, cache); tells the script's own folders from foreign ones (D57) | generated |
+| `/usr/local/share/ulook.new/` | staging folder: the look is built and verified here, then renamed to the look's folder; absent between runs | folder |
+| `/usr/local/share/ulook.old/` | the earlier look's folder during the switch of a rebuild; removed in the same run | folder |
+| `/usr/local/share/wayland-sessions/<name>.desktop` | session entry; written last, removed first | generated (D21) |
+| `/usr/local/lib/systemd/user/gnome-session@<name>.target.d/` | Ubuntu's session drop-in | Ubuntu's file |
+| `/usr/local/sbin/ulook` | copy of the script (D32). Found by the administrator's command path, so every command is run as `sudo ulook …` | file |
+| `/var/cache/ulook/` | apt's private folders; the downloaded Ubuntu packages; the two Debian packages of D48, unpacked; the earlier copy of the script after a script update (D40) | cache |
+| `/var/log/ulook.log` | record of the last run; readable by the administrator only; holds no user's settings | log |
+| `/run/lock/ulook.lock` | lock of the running script (D60); gone at the latest with the next start of the machine | lock |
+
+`<name>` is taken from Ubuntu's own session entry.
+
+Nothing is written to `/usr` outside `/usr/local`, to `/etc`, or to any
+user's home folder. The one thing touched in a home folder is the
+settings database of the Ubuntu session (D68): the system's settings
+service creates it at the first login to that session, in the user's
+configuration folder, beside Debian's own. The script empties it at
+`--reset` and deletes it at `--uninstall`, for the user who runs the
+command. Debian's own settings database is never read or written.
+
+## 5.3 How each part is found
+
+| Part | Found through | Check |
+|---|---|---|
+| Session entry | the login screen reads session entries below `/usr/local/share` | C1 |
+| Session definition | data folders | C3 |
+| Session drop-in | the user's service manager reads `/usr/local/lib/systemd/user` | C4 |
+| Shell mode | Debian's Shell loads modes from every data folder (F8) | C5 |
+| Shell style | Debian's Shell looks for the mode's stylesheet in every data folder (F7) | C5 |
+| Extensions | data folders | C7 |
+| Settings lists of the extensions | data folders, compiled in place | C7, C8 |
+| GTK theme, icons, pointer, sounds | data folders | C11 |
+| Wallpapers and their lists | data folders | C13 |
+| Fonts | font configuration named in the session entry (D76) | C12 |
+| Default values | settings profile named in the session entry (D30) | C9, C10 |
+
+## 5.4 The session entry
+
+Generated from Ubuntu's own entry. Everything is kept except the
+command line, which becomes: the variables below, then Ubuntu's own
+command line unchanged (including any variable Ubuntu sets there).
+
+| Variable | Value | Purpose |
+|---|---|---|
+| `XDG_DATA_DIRS` | the look's `share/` folder, then the standard list (`/usr/local/share`, `/usr/share`), written out in full: a session entry cannot read a variable | Ubuntu's files are found first. Debian's login scripts put `/usr/share/gnome` in front of this list in every session (07-verification 7.7, finding 1); it holds nothing of the look. Folders that the login scripts add for application stores the user installed: C2 |
+| `DCONF_PROFILE` | absolute path of the look's settings profile | the session uses its own settings database, and Ubuntu's values are its defaults (D68) |
+| `FONTCONFIG_FILE` | absolute path of the look's font configuration | the session's programs read Debian's font configuration and, after it, the look's fonts and Ubuntu's font configuration files; no other session sees them (D76) |
+
+The name shown on the login screen, the desktop names and every other
+line stay Ubuntu's.
+
+Where Ubuntu ships more than one session entry for the same session
+(the older release does), the one whose name is the session's is
+written (C22).
+
+## 5.5 The Shell mode
+
+Generated from Ubuntu's mode file. Changes, and nothing else:
+
+| Key | Change | Reason |
+|---|---|---|
+| Keys naming a resource file | removed, unless the file that Debian's Shell would load under that name is identical to Ubuntu's | F6: Debian's Shell loads it only from its own folder and does not start without it. Debian's own theme package can put a file of another version there (07-verification 7.7, finding 23) |
+| List of enabled extensions | reduced to the extensions that were placed | D6, D7 |
+
+Beside the mode's style sheet stand its variants (D79). For every
+resource file that Ubuntu's mode names and Debian's Shell cannot reach,
+the entries of the resource that carry the style sheet's name with an
+addition (`<name>-<variant>.css` in the style sheet's folder) are
+written as files into that folder, unchanged. A file that is already
+there stays. Debian's Shell then finds the dark and the high-contrast
+variant by itself, and changes between them while the session runs
+(F29).
+
+## 5.6 Default values
+
+Source: every defaults file (`*.gschema.override`) in Ubuntu's settings
+package and in the extension packages, as shipped by Ubuntu, and the
+defaults file in Ubuntu's package of the release's default terminal
+(D67). The one other defaults file in the packages taken, that of the
+Shell's own package, is not read: it is GNOME's, and Debian's Shell
+package installs the same file.
+
+| Step | Rule |
+|---|---|
+| Sections kept | sections without a desktop name, and sections for the desktop name of the Ubuntu session (read from the session entry). The second kind wins for the same key |
+| Sections dropped | sections for the login screen and for other desktops |
+| Keys dropped | keys of rule 2; keys of security and privacy (D19); pinned applications that are not installed on the machine (D20) |
+| Paths in values | a path below `/usr/share` that exists in the look's folder is fitted to it (D21); one that exists nowhere drops the key |
+| Profile lists | a settings list without a path of its own, whose name ends in `.Profile` and whose parent list has a path and the keys `profile-uuids` and `default-profile-uuid`, gets the path of a first profile below the parent's `Profiles` folder. The profile's name is the checksum of the project's name, so it is the same on every run. The two keys of the parent are set to that profile (D72). Any other list without a path is dropped and named |
+| Terminal colours from the theme | when Debian has the settings lists of GNOME Terminal: the background and text colour of the rule `terminal-window .terminal-screen` in the style sheet of the default GTK theme (unpacked from the theme's resource file when needed) become defaults of the terminal's default profile, whose name is read from the terminal's own settings list; `use-theme-colors` is set to false there (D75) |
+| Terminal shortcut | when Debian's settings daemon has the list of user shortcuts and no key of its own for the terminal: the keys and the name of the key `terminal` in Ubuntu's settings list of the daemon, and the command of the terminal, become one entry of that list, below the list's path under the project's name (D81) |
+| Check | settings list and key must exist on this Debian; otherwise the key is dropped and named |
+| Result | text files in `dconf/defaults.d/`, compiled to `dconf/defaults` with GNOME's own tool |
+
+The settings profile has two lines: the user's database of the Ubuntu
+session, named after the project, then the look's defaults. A value
+the user has set in the Ubuntu session always wins. Debian's session
+has no such profile and keeps using its own database (D68).
+
+## 5.7 Files the script generates
+
+Complete list (rule 3.8). Each is made at run time from Ubuntu's files
+and holds no value of the script's own.
+
+| File | Made from |
+|---|---|
+| Session entry | Ubuntu's session entry |
+| Shell mode | Ubuntu's Shell mode |
+| Wallpaper lists | Ubuntu's wallpaper lists |
+| Font configuration files of Ubuntu's font packages | Ubuntu's files, with the paths of the fonts fitted to the look's folder (D21, D76) |
+| Default values | Ubuntu's defaults files; the name of the first profile of a profile list and of the shortcut's entry is the script's; the terminal's colours are read from Ubuntu's theme and the terminal's shortcut from Ubuntu's settings list of the daemon (5.6) |
+| Settings profile | fixed two-line form |
+| Font configuration | fixed form: Debian's configuration, the look's font folder, the look's configuration folder |
+| Compiled settings lists and compiled defaults | output of GNOME's tools |
+| State, manifest, log | the run itself |
+
+## 5.8 Known limits of this structure
+
+| Limit | Reason | Handling |
+|---|---|---|
+| The user's home folder is shared by every session | one home folder per user | accepted (D23); README |
+| Settings are not carried between Debian's session and the Ubuntu session: keyboard layout, pinned applications and every other personal setting start from Ubuntu's defaults in the Ubuntu session | separate settings databases, needed because Ubuntu's extensions write settings that would change Debian's session (07-verification 7.7, finding 3) | decided (D68); README |
+| The Ubuntu session's settings database of a user other than the one who runs `--uninstall` stays in that user's home folder | the script touches the home folder of the calling user only | named before the question of `--uninstall`; README |
+| After a Debian upgrade the look can be out of date until `--update` is run, and longer when no official Ubuntu release matches yet | no hook into apt (D24, D39); the look is kept rather than removed (D43) | Debian's session must start and no error screen may appear; the Ubuntu session may wait for `--update` (D77): C15 |
+| Session variables stay in the user's service manager after logout while it keeps running | service manager is shared | passed: the next Debian session carries none of them (C14) |

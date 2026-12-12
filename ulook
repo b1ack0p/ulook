@@ -1,0 +1,2045 @@
+#!/bin/bash
+# ---------------------------------------------------------------- 1. Header
+#
+# ulook: the UI and UX (look and behaviour) of the official Ubuntu
+# release, in a separate session on Debian with GNOME. Debian's own
+# session stays as it is.
+#
+# What it does:
+#   - finds the newest official Ubuntu release whose GNOME Shell matches
+#     this Debian's, and downloads its packages with a private apt
+#   - verifies them against Ubuntu's signed lists and unpacks their files,
+#     unchanged, below /usr/local; nothing is installed into Debian
+#   - adds an "Ubuntu" session to the login screen, with its own settings,
+#     and makes it the default session of the user who installs
+#
+# What it never does: add a package source, install an Ubuntu package,
+# remove, replace or upgrade a Debian package, write to /etc or /usr
+# outside /usr/local, install snap, Flatpak or a Canonical service.
+#
+# Usage: sudo ulook [--update | --reset | --uninstall | --help]
+# Every change is shown first and made only after a "yes".
+#
+# Unofficial; not affiliated with Canonical, Ubuntu, Debian or GNOME.
+# No warranty. Licence: MIT.
+
+set -Eeuo pipefail
+
+# ---------------------------------------------------------------- 2. Tables
+
+VERSION=1.0
+NAME=ulook
+
+LOOK=/usr/local/share/$NAME
+STAGE=$LOOK.new
+OLD=$LOOK.old
+CACHE=/var/cache/$NAME
+LOG=/var/log/$NAME.log
+LOCK=/run/lock/$NAME.lock
+SELF=/usr/local/sbin/$NAME
+ENTRY_KIND=wayland-sessions
+UNIT_KIND=lib/systemd/user
+ENTRY_DIR=/usr/local/share/$ENTRY_KIND
+UNIT_DIR=/usr/local/$UNIT_KIND
+UNIT_NAME='gnome-session@%s.target.d'
+MARKER=.$NAME
+
+SYS_SHARE=/usr/share
+DATA_DIRS=/usr/local/share:/usr/share
+SYS_ENTRY_DIR=/usr/share/$ENTRY_KIND
+SYS_SHELL_DIR=/usr/share/gnome-shell
+OS_RELEASE=/etc/os-release
+DISPLAY_MANAGER_FILE=/etc/X11/default-display-manager
+SYS_FONT_CONF=/etc/fonts/fonts.conf
+APT_HELPER=/usr/lib/apt/apt-helper
+RUN_USER=/run/user
+ACCOUNTS=org.freedesktop.Accounts
+ACCOUNTS_PATH=/org/freedesktop/Accounts
+ACCOUNTS_WAIT=300
+RECORD_VALUE='^[A-Za-z0-9._-]*$'
+USER_DB_DIR=.config/dconf
+
+OLDEST_DEBIAN=13
+ARCH=amd64
+SPACE_LOOK_MB=950
+SPACE_CACHE_MB=800
+RESTART_WAIT=60
+LOCK_WAIT=60
+APT_WAIT=(-o "DPkg::Lock::Timeout=$LOCK_WAIT")
+RESTART_CMD=(systemctl reboot)
+RESTART_HINT="sudo systemctl reboot"
+GRAPHICAL_KINDS='^(wayland|x11)$'
+ROW_WIDTH=40
+ITEM_INDENT='  '
+LIST_MAX=20
+DIFF_ONLY='Only in '
+
+ARCHIVES=(http://archive.ubuntu.com/ubuntu http://old-releases.ubuntu.com/ubuntu)
+POCKETS=("" -updates -security)
+COMPONENT=main
+REPO_URL="https://github.com/b1ack0p/ulook"
+VERSION_URL="https://raw.githubusercontent.com/b1ack0p/ulook/main/VERSION"
+SCRIPT_URL="https://raw.githubusercontent.com/b1ack0p/ulook/main/ulook"
+
+TOOLS=(apt-get apt-cache dpkg-deb dpkg-query dconf glib-compile-schemas gsettings gresource gdbus jq flock)
+TOOL_PKGS=(ubuntu-keyring distro-info-data)
+KEYRING_FILE=usr/share/keyrings/ubuntu-archive-keyring.gpg
+RELEASES_FILE=usr/share/distro-info/ubuntu.csv
+
+SHELL_PKG=gnome-shell
+LOGIN_PKG=gdm3
+PKG_SESSION=ubuntu-session
+PKG_MODE=gnome-shell-common
+PKG_SETTINGS=ubuntu-settings
+PKG_DAEMON=gnome-settings-daemon-common
+PKG_DESKTOP=ubuntu-desktop-minimal
+PKG_WALLPAPERS=ubuntu-wallpapers
+PKG_FONTS=fonts-ubuntu
+PKG_DATA=(yaru-theme-gtk yaru-theme-icon yaru-theme-sound yaru-theme-gnome-shell)
+EXT_PKG_PATTERN='^gnome-shell-(extension-.*|ubuntu-extensions)$'
+LIB_PKG_PATTERN='^gir1\.2-'
+FONT_PKG_PATTERN='^fonts-'
+BLOCKED_PKG_PATTERN='snap'
+TERMINAL_PROVIDES=x-terminal-emulator
+EXTENSIONS=(ubuntu-dock@ubuntu.com ubuntu-appindicators@ubuntu.com
+  ding@rastersoft.com tiling-assistant@ubuntu.com)
+
+MODE_DIR=gnome-shell/modes
+EXT_DIR=gnome-shell/extensions
+SCHEMA_DIR=glib-2.0/schemas
+SESSION_DIR=gnome-session/sessions
+WALL_LIST_DIR=gnome-background-properties
+FONT_DIR=fonts
+FONT_CONF_DIR=etc/fonts/conf.d
+FONT_CONF=fontconfig/fonts.conf
+THEME_DIR=themes
+ICON_DIR=icons
+WALL_DIR=backgrounds
+APP_DIR=applications
+SHELL_THEME_DIR=gnome-shell/theme
+OVERRIDES='*.gschema.override'
+ELF_MARK=$'\x7fELF'
+DATA_KINDS=("$THEME_DIR" "$ICON_DIR" sounds "$WALL_DIR" "$SHELL_THEME_DIR")
+
+BLOCKED_SCHEMAS='^(com\.ubuntu\.|com\.canonical\.|org\.gnome\.login-screen|org\.gnome\.crypto\.|org\.gnome\.Epiphany|org\.gnome\.desktop\.(privacy|lockdown)|org\.gnome\.system\.location)'
+BLOCKED_KEYS='^(lock-|idle-delay$|ubuntu-lock-)'
+APP_LIST_PATTERN="^\[ *'[^']*\.desktop'"
+EMPTY_LIST='@as []'
+GRID_ICON='view-app-grid-%s-symbolic'
+LOGO_ICONS=(start-here distributor-logo)
+DEBIAN_LOGO=$SYS_SHARE/icons/desktop-base/scalable/emblems/emblem-debian-symbolic.svg
+DEBIAN_LOGO_FULL=$SYS_SHARE/icons/desktop-base/scalable/emblems/emblem-debian.svg
+PROFILE_SUFFIX=.Profile
+PROFILE_LIST_KEY=profile-uuids
+PROFILE_DEFAULT_KEY=default-profile-uuid
+PROFILE_SUBPATH=Profiles
+RESOURCE_SUFFIX=.gresource
+SHELL_RESOURCE_PREFIX=/org/gnome/shell/theme/
+THEME_KEY=gtk-theme
+THEME_SHEET=gtk-3.0/gtk.css
+TERM_RULE='terminal-window .terminal-screen'
+TERM_PROPS=(background-color color)
+TERM_LIST=org.gnome.Terminal.ProfilesList
+TERM_LIST_KEY=default
+TERM_PROFILE=org.gnome.Terminal.Legacy.Profile
+TERM_CATEGORY=TerminalEmulator
+ENTRY_GROUP='[Desktop Entry]'
+DEFAULT_TERM=org.gnome.desktop.default-applications.terminal
+DEFAULT_TERM_KEY='exec'
+KEYS_SCHEMA=org.gnome.settings-daemon.plugins.media-keys
+KEYS_TERMINAL=terminal
+KEYS_LIST=custom-keybindings
+KEYS_ITEM=$KEYS_SCHEMA.custom-keybinding
+KEYS_FIELDS=(name command binding)
+TERM_KEYS=(use-theme-colors background-color foreground-color)
+
+# -------------------------------------------------------------- 3. Messages
+
+MSG_USAGE="Usage: sudo $NAME [--update | --reset | --uninstall | --help]
+
+  (no command)   install Ubuntu's UI and UX (look and behaviour) in a
+                 separate session
+  --update       repair and update the look
+  --reset        repair, update and return the look to its first state
+  --uninstall    remove everything $NAME installed
+  --help         show this text"
+MSG_DISCLAIMER="Note:    $NAME is an unofficial project, not affiliated with Canonical,
+         Ubuntu, Debian or GNOME.
+Warning: it comes without warranty; you use it at your own risk.
+         See the README."
+MSG_BANNER="$NAME %s: %s"
+MSG_CMD_INSTALL="install"
+MSG_CMD_UPDATE="repair and update"
+MSG_CMD_RESET="repair, update and reset"
+MSG_CMD_UNINSTALL="uninstall"
+MSG_CMD_HELP="help"
+MSG_SYSTEM="This system"
+MSG_SYS_DISTRO="Distribution"
+MSG_SYS_KERNEL="Kernel"
+MSG_SYS_ARCH="Architecture"
+MSG_SYS_DESKTOP="Desktop"
+MSG_SYS_SHELL="GNOME Shell %s"
+MSG_SYS_SESSION="Graphical session"
+MSG_SYS_NO_SESSION="no graphical session of this user"
+MSG_SYS_LOGIN="Login screen"
+MSG_SYS_UNKNOWN="not found"
+MSG_SYS_INSTALLED="installed %s, from Ubuntu %s (%s), packages: %s"
+MSG_RESULT="Result"
+MSG_NOTHING="Nothing to do."
+MSG_HELP_STEPS="Steps of every command"
+MSG_HELP_AFTER="Every command shows this system first and its result last. Before the
+question of step 4 only the download cache and the record of the run are
+written."
+ST_OK="ok"
+ST_FAILED="failed"
+ST_DONE="done"
+ST_NONE="none"
+ST_READ="read"
+ST_FOUND="found"
+ST_PARTLY="only the script's copy"
+ST_PRESENT="present"
+ST_ABSENT="not installed"
+ST_MISSING="missing"
+ST_DAMAGED="damaged"
+ST_CHANGED="changed"
+ST_SAME="identical"
+ST_VERIFIED="verified"
+ST_DOWNLOADED="downloaded, verified"
+ST_FROM_CACHE="from the cache"
+ST_INSTALLED="installed"
+ST_WRITTEN="written"
+ST_REMOVED="removed"
+ST_KEPT="kept"
+ST_CLEARED="cleared"
+ST_NOT_NEEDED="none needed"
+ST_UNREACHED="could not be looked for"
+ST_NO_EARLIER="no earlier look"
+ST_AGAIN="%s, written again"
+ST_EXTRA="not $NAME's, removed"
+MSG_C_TOOLS="Needed tools"
+MSG_C_DEBIAN="Debian itself, supported release"
+MSG_C_ARCH="Processor type"
+MSG_C_DPKG="Debian's package manager"
+MSG_C_SHELL="GNOME Shell from Debian's package"
+MSG_C_WAYLAND="Wayland session of GNOME"
+MSG_C_GDM="GNOME's login screen"
+MSG_C_SPACE="Free space"
+MSG_C_FOREIGN="Paths the script writes"
+MSG_C_SELF="Version of this script"
+MSG_C_NEWER="Newer $NAME"
+MSG_L_TOOLS="Keyring and release list, from Debian"
+MSG_L_LISTS="Ubuntu's signed package lists"
+MSG_RELEASE="This Debian runs GNOME Shell %s. The look is taken from Ubuntu %s (%s),
+the newest official Ubuntu release built on the same GNOME Shell."
+MSG_RELEASE_KEPT="The look stays with Ubuntu %s (%s), the release of the installed look."
+MSG_RELEASE_INSTALLED="The installed look is from Ubuntu %s (%s), for GNOME Shell %s."
+MSG_S_LOOK="Installed look"
+MSG_S_CACHE="Download cache (packages: %s)"
+MSG_S_ATTENTION="to download again: %s"
+MSG_S_NEWER="newer at Ubuntu: %s -> %s"
+MSG_S_DEBS="Packages from Debian"
+MSG_S_DEB_MISSING="needed, not installed"
+MSG_S_PATHS="Paths outside the look's folder"
+MSG_S_OWN="Paths written by $NAME"
+MSG_S_COUNT="found: %s"
+MSG_S_COUNT_MISSING="missing: %s"
+MSG_S_EXT="Extensions placed"
+MSG_S_DB="Settings of the Ubuntu session, user %s"
+MSG_F_CACHED="Packages taken from the cache: %s"
+MSG_B_FILES="Ubuntu's files"
+MSG_B_ENTRY="Session entry"
+MSG_B_FONTS="Fonts"
+MSG_B_LOGO="Debian's logo"
+MSG_B_EXT="Extensions"
+MSG_B_EXT_N="%s of %s"
+MSG_B_SCHEMAS="Settings lists"
+MSG_B_MODE="Shell mode and style sheets"
+MSG_B_WALL="Wallpaper lists"
+MSG_B_COMPILE="Compiled settings and defaults"
+MSG_B_VERIFY="Checks before anything is switched in"
+MSG_A_COMPARE="Installed look against the new build"
+MSG_A_DIFFER="differences: %s"
+MSG_A_UPDATED="replaced by the update, differences: %s"
+MSG_A_MORE="${ITEM_INDENT}and %s more"
+MSG_A_SWITCH="Look switched in"
+MSG_A_PATHS="Session entry, drop-in and script copy"
+MSG_R_RELEASE="Ubuntu release"
+MSG_R_RELEASE_IS="%s (%s), GNOME Shell %s"
+MSG_R_FETCHED="Downloaded packages"
+MSG_R_UPDATED="Updated packages"
+MSG_R_REPAIRED="Repaired paths"
+MSG_R_DEB="Installed from Debian"
+MSG_NEED_ROOT="Administrator rights are needed: run 'sudo $NAME%s'."
+MSG_BUSY="Another run of $NAME is going. Only one run at a time."
+MSG_NO_TOOL="A needed tool is missing: %s. $NAME does not install tools."
+MSG_NOT_DEBIAN="This system is not Debian itself. Nothing was changed."
+MSG_TOO_OLD="This Debian release is older than Debian %s, the oldest supported one. Nothing was changed."
+MSG_BAD_ARCH="Only the %s processor type is supported. Nothing was changed."
+MSG_NO_SHELL="GNOME Shell from Debian's own package was not found. Nothing was changed."
+MSG_NO_WAYLAND="No Wayland session of GNOME was found. Nothing was changed."
+MSG_NO_GDM="The login screen is not GNOME's display manager. Nothing was changed."
+MSG_NO_SPACE="Not enough free space below %s: %s MB are needed."
+MSG_DPKG_BROKEN="Debian's package manager is in use by another program or reports a broken state. Wait until the other program has ended, or repair it first; $NAME does not repair Debian."
+MSG_FOREIGN="%s exists and was not written by $NAME. Move or remove it, then run $NAME again. Nothing was changed."
+MSG_NO_FILE="Run $NAME from a file, so that a copy can be kept at %s."
+MSG_OLDER_SELF="The installed copy (%s) is newer than this script (%s). Use 'sudo $NAME'. Nothing was changed."
+MSG_NO_NETWORK="Debian's sources or Ubuntu's archive could not be reached. Nothing was changed."
+MSG_OFFLINE="No network: the look is repaired from the cache. Newer packages could not be looked for."
+MSG_NO_MATCH="No official Ubuntu release has GNOME Shell %s, the version of this Debian. Nothing was installed."
+MSG_NO_MATCH_KEPT="No official Ubuntu release has GNOME Shell %s. The installed look stays in place and is out of date."
+MSG_UNVERIFIED="%s could not be verified against Ubuntu's signed package list."
+MSG_BAD_SHAPE="Ubuntu's packages do not have the expected content (%s). A newer $NAME is needed. Nothing was changed."
+MSG_COMPILED="A compiled program was found in Ubuntu's files (%s). Nothing was changed."
+MSG_WOULD_CHANGE="Installing %s would remove, replace or upgrade other packages. Bring Debian up to date first. Nothing was changed."
+MSG_DEB_FAILED="Debian's packages could not be installed: %s"
+MSG_ASK_REFRESH="A needed Debian package could not be found: %s
+Debian's package lists would be refreshed from Debian's own sources. Nothing is upgraded."
+MSG_Q_REFRESH="Refresh Debian's package lists?"
+MSG_PLAN_ENDED="Note: Ubuntu's support for this release ended on %s."
+MSG_PLAN_FETCH="From Ubuntu's archive, to download (%s MB):"
+MSG_PLAN_DEB="From Debian's own sources, to install:"
+MSG_PLAN_WHERE="The look is written below /usr/local, the download cache to $CACHE and the record of the run to $LOG. Debian's own session stays as it is."
+MSG_PLAN_DEFAULT="The Ubuntu session becomes the default session of user %s on the login screen. The sessions of other users stay as they are."
+MSG_PLAN_NOTHING="Nothing to download or install. The look is rebuilt from the verified cache
+and compared with the installed one."
+MSG_Q_INSTALL="Continue?"
+MSG_Q_UPDATE="Apply these updates?"
+MSG_UPDATE_KEPT="The installed look stays. It is repaired from the cache."
+MSG_TERMINAL="Ubuntu's default terminal in this release is %s. It is not installed. Debian's own package of it can be installed."
+MSG_Q_TERMINAL="Install this terminal?"
+MSG_NEWER="A newer $NAME exists: %s (installed: %s). %s"
+MSG_Q_NEWER="Download and install it?"
+MSG_NEWER_DONE="The newer $NAME is installed. Start 'sudo $NAME' again."
+MSG_RESET_PLAN="These settings of the Ubuntu session of user %s are cleared:
+%s
+Ubuntu's defaults come back. Debian's settings and every file stay as they are."
+MSG_Q_RESET="Clear these settings?"
+MSG_RESET_NONE="Nothing is installed. Nothing to reset."
+MSG_RESET_NO_USER="Start --reset through sudo, as the user whose settings are to be reset."
+MSG_RESET_DONE="The settings of the Ubuntu session were reset."
+MSG_UNINSTALL_PLAN="Everything listed in step 3 is removed."
+MSG_UNINSTALL_PKGS="Debian packages installed by $NAME, to be removed: %s"
+MSG_UNINSTALL_DB="The settings of the Ubuntu session of user %s are deleted. Debian's settings stay as they are. The Ubuntu session's settings of other users stay in their home folders."
+MSG_UNINSTALL_FOREIGN="Not written by $NAME, left in place: %s"
+MSG_UNINSTALL_DEFAULT="The default session of user %s on the login screen is put back to what it was before the install."
+MSG_UNINSTALL_NO_DEFAULT="The default session of user %s could not be put back. The login screen starts Debian's session by itself."
+MSG_Q_UNINSTALL="Remove the look?"
+MSG_UNINSTALL_KEPT="Kept, because other packages need it or it was there before: %s"
+MSG_UNINSTALL_DONE="$NAME was removed. Debian's own session is unchanged."
+MSG_UNINSTALL_LEFT="Nothing was installed. What an interrupted run had left was removed."
+MSG_NO_CONSENT="Nothing was changed."
+MSG_NO_TTY="No terminal: the question cannot be asked, and the answer counts as no."
+MSG_STEP="%s. %s"
+MSG_STEPS=("Checking the system" "Choosing the Ubuntu release" "State of the installed look"
+  "What will be done" "Downloading and verifying" "Building the look" "Applying")
+MSG_DONE="Done. $NAME %s"
+MSG_SUM_LEFT="Left out:"
+MSG_WHY_ABSENT="not in Ubuntu's packages of this release"
+MSG_WHY_SHELL="not made for this GNOME Shell"
+MSG_WHY_UNKNOWN="not known to this $NAME"
+MSG_SUM_MORE="What Ubuntu's look cannot bring to Debian is listed in the README."
+MSG_SUM_LOGIN="The look is used by choosing \"%s\" on the login screen."
+MSG_SUM_DEFAULT="\"%s\" is now the default session of user %s on the login screen."
+MSG_SUM_NO_DEFAULT="The default session of user %s could not be set."
+MSG_SUM_SAME="Nothing was damaged or missing. Nothing changed. No restart is needed."
+MSG_RESTART="The changes take effect after a restart. Restarting in %s seconds: Enter restarts now, Ctrl-C cancels."
+MSG_RESTART_NOW="Restarting now."
+MSG_RESTART_CANCELLED="Restart cancelled. The changes take effect after a restart: run '%s'."
+MSG_RESTART_NO_TTY="No terminal: no restart is started. The changes take effect after a restart: run '%s'."
+MSG_RESTART_FAILED="The restart could not be started: run '%s'."
+
+# --------------------------------------------------------------- 4. Helpers
+
+LEFT=()
+NEW_DEBS=()
+declare -A CAND=()
+ACTIVATED=0
+OFFLINE=0
+KEPT=0
+DECLINED=0
+CHANGED=0
+DEFAULT_USER=""
+DEFAULT_DONE=""
+CURRENT=""
+RESET_USER=""
+RESET_HOME=""
+RESET_UID=""
+
+# Writes a line to the log.
+log() { printf '%s %s\n' "$(date +%T)" "$*" 2>/dev/null >>"$LOG" || true; }
+
+# Shows a formatted message and logs it.
+say() {
+  local text
+  # shellcheck disable=SC2059
+  text=$(printf "$@")
+  printf '%s\n' "$text"
+  log "$text"
+}
+
+# Prints a formatted message without a line end.
+fmt() {
+  # shellcheck disable=SC2059
+  printf "$@"
+}
+
+# Shows a heading with a line below it.
+title() { say '\n%s\n%s' "$1" "${1//?/-}"; }
+
+# Shows a label with its status; a label that reaches the status column gets the status on the next line.
+row() {
+  if ((${#1} < ROW_WIDTH)); then
+    say '%-*s %s' "$ROW_WIDTH" "$1" "$2"
+  else
+    say '%s\n%*s %s' "$1" "$ROW_WIDTH" '' "$2"
+  fi
+}
+
+# Shows an indented label with its status.
+item() { row "$ITEM_INDENT$1" "$2"; }
+
+# Names the work that is going on, so that a failure can be shown at its label.
+doing() { CURRENT=$1; }
+
+# Shows the label of the work that was going on, with its status.
+did() {
+  row "$CURRENT" "$1"
+  CURRENT=""
+}
+
+# Runs functions under a label and shows the status when they are through.
+work() {
+  local label=$1 status=$2 fn
+  shift 2
+  doing "$label"
+  for fn in "$@"; do "$fn"; done
+  did "$status"
+}
+
+# Ends the run on an error; the work that was going on is shown as failed.
+die() {
+  [[ -z $CURRENT ]] || did "$ST_FAILED"
+  say "$@" >&2
+  exit 1
+}
+
+# Runs a command with its output in the log.
+quiet() { "$@" >>"$LOG" 2>&1; }
+
+# Announces a step by its number, as a heading.
+step() { title "$(fmt "$MSG_STEP" "$1" "${MSG_STEPS[$1 - 1]}")"; }
+
+# Prints a size in megabytes, a small one in kilobytes.
+size_of() {
+  awk -v bytes="$1" 'BEGIN {
+    if (bytes < 104858) printf "%d kB", bytes / 1024 + 1
+    else printf "%.1f MB", bytes / 1048576
+  }'
+}
+
+# Shows a label with "ok", or with the number of its faulty items.
+tally() {
+  if (($2)); then row "$1" "$(fmt "$3" "$2")"; else row "$1" "$ST_OK"; fi
+}
+
+# Prints the number of folders in a folder.
+count_dirs() { find "$1" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l; }
+
+# Prints whether Ubuntu's data was read anew or taken from the cache.
+read_status() {
+  if ((OFFLINE)); then printf '%s' "$ST_FROM_CACHE"; else printf '%s' "$ST_READ"; fi
+}
+
+# Prints what the state file tells about the installed look.
+installed_line() {
+  fmt "$MSG_SYS_INSTALLED" "$(state_get date)" "$(state_get release)" "$(state_get series)" \
+    "$(state_get pkg | wc -l)"
+}
+
+# Prints the kind of the graphical session of the calling user.
+session_of() {
+  local id
+  id=$(loginctl show-user "${SUDO_USER:-$(id -un)}" -p Display --value 2>/dev/null) || return 1
+  [[ -n $id ]] || return 1
+  loginctl show-session "$id" -p Type --value 2>/dev/null | grep -E "$GRAPHICAL_KINDS"
+}
+
+# Shows the command that runs.
+banner() { say "$MSG_BANNER" "$VERSION" "$1"; }
+
+# Shows what was found on this system; everything is read, nothing is written.
+system_info() {
+  local distro shell login look=""
+  distro=$(sed -n 's/^PRETTY_NAME=//p' "$OS_RELEASE" 2>/dev/null | tr -d '"')
+  shell=$(dpkg-query -W -f='${source:Upstream-Version}' "$SHELL_PKG" 2>/dev/null) || shell=""
+  [[ -z $shell ]] || shell=$(fmt "$MSG_SYS_SHELL" "$shell")
+  login=$(head -n 1 "$DISPLAY_MANAGER_FILE" 2>/dev/null) || login=""
+  [[ ! -f $LOOK/state ]] || look=$(installed_line)
+  title "$MSG_SYSTEM"
+  row "$MSG_SYS_DISTRO" "${distro:-$MSG_SYS_UNKNOWN}"
+  row "$MSG_SYS_KERNEL" "$(uname -r)"
+  row "$MSG_SYS_ARCH" "$(dpkg --print-architecture 2>/dev/null || uname -m)"
+  row "$MSG_SYS_DESKTOP" "${shell:-$MSG_SYS_UNKNOWN}"
+  row "$MSG_SYS_SESSION" "$(session_of || printf '%s' "$MSG_SYS_NO_SESSION")"
+  login=${login##*/}
+  row "$MSG_SYS_LOGIN" "${login:-$MSG_SYS_UNKNOWN}"
+  row "$NAME" "${look:-$ST_ABSENT}"
+}
+
+# Notes a part that is left out, with the reason.
+left_out() { LEFT+=("$1 ($2)"); }
+
+# Prints a settings path as the name of a group in a defaults file.
+group_of() {
+  local path=${1#/}
+  printf '%s' "${path%/}"
+}
+
+# Asks for consent; without a terminal the answer is no.
+ask() {
+  local reply
+  if [[ ! -t 0 ]]; then
+    say "$MSG_NO_TTY"
+    return 1
+  fi
+  read -r -p "$1 [y/N] " reply
+  [[ $reply == [yY] || $reply == [yY][eE][sS] ]]
+}
+
+# Ends the run when consent is not given.
+need_consent() {
+  ask "$1" && return
+  say "$MSG_NO_CONSENT"
+  exit 3
+}
+
+# True when the folder is one of the script's own.
+is_own() { [[ -f $1/$MARKER ]]; }
+
+# Creates one of the script's own folders, never over a foreign one.
+make_own() {
+  [[ ! -e $1 ]] || is_own "$1" || die "$MSG_FOREIGN" "$1"
+  mkdir -p "$1"
+  : >"$1/$MARKER"
+}
+
+# Removes one of the script's own folders; the marker goes last, so that an interrupted removal stays its own.
+remove_own() {
+  is_own "$1" || return 0
+  find "$1" -mindepth 1 ! -path "$1/$MARKER" -delete
+  rm -rf "$1"
+}
+
+# True when the installed copy is a newer script that a run downloaded before any look was installed.
+own_copy() { is_own "$CACHE" && cmp -s "$CACHE/$NAME.new" "$SELF"; }
+
+# Reads a value of the state file.
+state_get() { [[ ! -f $LOOK/state ]] || sed -n "s/^$1=//p" "$LOOK/state"; }
+
+# True when a Debian package is installed.
+installed() { dpkg-query -W -f='${db:Status-Abbrev}' "$1" 2>/dev/null | grep -q '^ii'; }
+
+# Calls a method of the accounts service on the system's message bus; a busy disk can hold its answer back for minutes.
+accounts() {
+  local path=$1 method=$2
+  shift 2
+  gdbus call --system --timeout "$ACCOUNTS_WAIT" --dest "$ACCOUNTS" --object-path "$path" --method "$method" "$@" 2>>"$LOG"
+}
+
+# Prints the path under which the accounts service holds a user.
+record_path() {
+  local out
+  out=$(accounts "$ACCOUNTS_PATH" "$ACCOUNTS.FindUserByName" "'$1'") || return 1
+  sed -n "s/^(objectpath '\(.*\)',)\$/\1/p" <<<"$out" | grep .
+}
+
+# Prints a user's record of the last session on the login screen.
+record_get() {
+  local path out
+  path=$(record_path "$1") || return 1
+  out=$(accounts "$path" org.freedesktop.DBus.Properties.Get "$ACCOUNTS.User" Session) || return 1
+  [[ $out == "(<'"*"'>,)" ]] || return 1
+  out=${out#"(<'"}
+  printf '%s\n' "${out%"'>,)"}"
+}
+
+# Writes a user's record of the last session on the login screen.
+record_set() {
+  local path
+  [[ $2 =~ $RECORD_VALUE ]] || return 1
+  path=$(record_path "$1") || return 1
+  accounts "$path" "$ACCOUNTS.User.SetSession" "'$2'" >/dev/null
+}
+
+# True when a list of keys, one per line, holds every given key.
+has_keys() {
+  local list=$1 key
+  shift
+  for key in "$@"; do
+    grep -qxF -- "$key" <<<"$list" || return 1
+  done
+}
+
+# Runs gsettings on the settings lists of the staging folder, without a user's database.
+look_gsettings() {
+  XDG_DATA_DIRS=$STAGE/share:$DATA_DIRS GSETTINGS_BACKEND=memory gsettings "$@" 2>>"$LOG"
+}
+
+# Prints the packages that apt would remove together with the given ones.
+removal_of() { apt-get remove --simulate "$@" 2>>"$LOG" | awk '$1=="Remv"{print $2}' | sort; }
+
+# Sorts the Debian packages the script installed: those that can go without taking another package along, and those that stay.
+sort_debs() {
+  local p plan keep changed=1
+  GO=() STAY=()
+  for p in "$@"; do
+    ! installed "$p" || GO+=("$p")
+  done
+  ((${#GO[@]})) || return 0
+  plan=$(removal_of "${GO[@]}") || plan=""
+  [[ $plan != "$(printf '%s\n' "${GO[@]}" | sort)" ]] || return 0
+  while ((changed && ${#GO[@]})); do
+    changed=0 keep=()
+    for p in "${GO[@]}"; do
+      plan=$(removal_of "$p") || plan=""
+      if [[ -n $plan ]] && ! grep -qvxFf <(printf '%s\n' "${GO[@]}") <<<"$plan"; then
+        keep+=("$p")
+      else
+        STAY+=("$p")
+        changed=1
+      fi
+    done
+    GO=("${keep[@]}")
+  done
+}
+
+# Removes the packages that can go; names those that stay.
+remove_debs() {
+  ((${#GO[@]} == 0)) || quiet apt-get "${APT_WAIT[@]}" remove -y "${GO[@]}" || STAY+=("${GO[@]}")
+  ((${#STAY[@]} == 0)) || say "$MSG_UNINSTALL_KEPT" "${STAY[*]}"
+}
+
+# Restarts the machine after a countdown: Enter restarts at once, Ctrl-C cancels; without a terminal it only names the command.
+restart() {
+  local n key status=142 cancelled=0
+  log "restart offered"
+  if [[ ! -t 0 ]]; then
+    say "$MSG_RESTART_NO_TTY" "$RESTART_HINT"
+    return 0
+  fi
+  say "$MSG_RESTART" "$RESTART_WAIT"
+  while read -r -s -t 0.05 key; do :; done
+  trap 'cancelled=1' INT
+  for ((n = RESTART_WAIT; n > 0 && cancelled == 0 && status > 128; n--)); do
+    printf '\r%3d ' "$n"
+    status=0
+    read -r -s -t 1 key || status=$?
+  done
+  trap - INT
+  printf '\r    \r'
+  if ((cancelled || (status > 0 && status <= 128))); then
+    say "$MSG_RESTART_CANCELLED" "$RESTART_HINT"
+    return 0
+  fi
+  say '%s' "$MSG_RESTART_NOW"
+  "${RESTART_CMD[@]}" || say "$MSG_RESTART_FAILED" "$RESTART_HINT"
+}
+
+# Leaves nothing half-done behind.
+cleanup() {
+  local status=$?
+  ((status == 0)) || [[ -z $CURRENT ]] || did "$ST_FAILED"
+  remove_own "$STAGE"
+  if ((status != 0 && ACTIVATED == 0 && ${#NEW_DEBS[@]})); then
+    sort_debs "${NEW_DEBS[@]}"
+    remove_debs
+  fi
+  exit "$status"
+}
+
+# Takes the lock and opens the log.
+begin() {
+  ((EUID == 0)) || die "$MSG_NEED_ROOT" "${1:+ $1}"
+  exec 9>"$LOCK"
+  flock -n 9 || die "$MSG_BUSY"
+  install -m 600 /dev/null "$LOG"
+  log "$NAME $VERSION ${1:-install}"
+  trap 'log "stopped at line $LINENO"' ERR
+  trap cleanup EXIT
+}
+
+# ---------------------------------------------------------------- 5. Checks
+
+# True when the Debian release is supported.
+debian_ok() {
+  local id version
+  id=$(sed -n 's/^ID=//p' "$OS_RELEASE" | tr -d '"')
+  version=$(sed -n 's/^VERSION_ID=//p' "$OS_RELEASE" | tr -d '"')
+  [[ $id == debian ]] || die "$MSG_NOT_DEBIAN"
+  [[ -z $version ]] || ((${version%%.*} >= OLDEST_DEBIAN)) || die "$MSG_TOO_OLD" "$OLDEST_DEBIAN"
+}
+
+# Stops when a path the script writes exists as a foreign one.
+check_foreign() {
+  local path
+  for path in "$LOOK" "$STAGE" "$OLD" "$CACHE"; do
+    [[ ! -e $path ]] || is_own "$path" || die "$MSG_FOREIGN" "$path"
+  done
+  for path in "$@"; do
+    [[ ! -e $path && ! -L $path ]] || grep -qxF "$path" "$LOOK/manifest" 2>/dev/null ||
+      { [[ $path == "$SELF" ]] && own_copy; } || die "$MSG_FOREIGN" "$path"
+  done
+}
+
+# Stops when a folder's file system has too little free space.
+check_space() {
+  local dir=$1 free
+  while [[ ! -d $dir ]]; do dir=${dir%/*}; done
+  free=$(df --output=avail -BM "$dir" | tail -n 1 | tr -dc '0-9')
+  ((free >= $2)) || die "$MSG_NO_SPACE" "$1" "$2"
+}
+
+# Puts the look back when a run was interrupted between the two moves of the switch.
+recover() { [[ -e $LOOK ]] || ! is_own "$OLD" || mv "$OLD" "$LOOK"; }
+
+# Preconditions of install, update and reset.
+check_system() {
+  local tool
+  doing "$MSG_C_TOOLS"
+  for tool in "${TOOLS[@]}"; do
+    command -v "$tool" >/dev/null || die "$MSG_NO_TOOL" "$tool"
+  done
+  did "$ST_OK"
+  work "$MSG_C_DEBIAN" "$ST_OK" debian_ok
+  doing "$MSG_C_ARCH"
+  [[ $(dpkg --print-architecture) == "$ARCH" ]] || die "$MSG_BAD_ARCH" "$ARCH"
+  did "$ST_OK"
+  doing "$MSG_C_DPKG"
+  [[ -z $(dpkg --audit 2>&1) ]] || die "$MSG_DPKG_BROKEN"
+  quiet apt-get "${APT_WAIT[@]}" check || die "$MSG_DPKG_BROKEN"
+  did "$ST_OK"
+  doing "$MSG_C_SHELL"
+  dpkg-query -W -f='${db:Status-Abbrev} ${Maintainer}' "$SHELL_PKG" 2>/dev/null |
+    grep -q '^ii .*debian\.\(org\|net\)' || die "$MSG_NO_SHELL"
+  did "$ST_OK"
+  doing "$MSG_C_WAYLAND"
+  grep -qs '^Exec=.*gnome-session' "$SYS_ENTRY_DIR"/*.desktop || die "$MSG_NO_WAYLAND"
+  did "$ST_OK"
+  doing "$MSG_C_GDM"
+  grep -qs "$LOGIN_PKG" "$DISPLAY_MANAGER_FILE" || die "$MSG_NO_GDM"
+  did "$ST_OK"
+  doing "$MSG_C_SPACE"
+  check_space "$LOOK" "$SPACE_LOOK_MB"
+  check_space "$CACHE" "$SPACE_CACHE_MB"
+  did "$ST_OK"
+  doing "$MSG_C_FOREIGN"
+  check_foreign "$SELF"
+  did "$ST_OK"
+}
+
+# --------------------------------------------------------------- 6. Release
+
+# Lists released Ubuntu series, newest first: release date, series, version, end of support.
+released_series() {
+  awk -F, -v today="$(date +%F)" '
+    NR == 1 { for (i = 1; i <= NF; i++) col[$i] = i; next }
+    $col["release"] <= today { print $col["release"] "\t" $col["series"] "\t" $col["version"] "\t" $col["eol"] }
+  ' "$1" | sort -r
+}
+
+# Major version of a package version string.
+major_of() {
+  local v=${1#*:}
+  printf '%s' "${v%%[.~+-]*}"
+}
+
+# Takes the release of the installed look when Ubuntu's lists cannot be read.
+installed_release() {
+  SERIES=$(state_get series)
+  [[ -n $SERIES && $(state_get shell_major) == "$1" ]] || die "$MSG_NO_NETWORK"
+  RELEASE=$(state_get release) ENDED=$(state_get ended)
+  OFFLINE=1
+}
+
+# Chooses the Ubuntu release that matches Debian's GNOME Shell; the lists of the last run are kept until new ones are read.
+choose_release() {
+  local want series version eol got missed=0 lists=$CACHE/apt/state/lists
+  want=$(major_of "$(dpkg-query -W -f='${Version}' "$SHELL_PKG")")
+  SHELL_MAJOR=$want
+  if ((OFFLINE)); then
+    installed_release "$want"
+    return
+  fi
+  [[ ! -d $lists.kept ]] || { rm -rf "$lists" && mv "$lists.kept" "$lists"; }
+  mv "$lists" "$lists.kept"
+  while IFS=$'\t' read -r _ series version eol; do
+    read_lists "$series" || {
+      missed=1
+      continue
+    }
+    got=$(major_of "$(shell_version)")
+    log "series $series: $SHELL_PKG $got"
+    if [[ $got == "$want" ]]; then
+      SERIES=$series RELEASE=$version ENDED=""
+      [[ $eol > $(date +%F) ]] || ENDED=$eol
+      rm -rf "$lists.kept"
+      return
+    fi
+    [[ -z $got ]] || ((got > want)) || break
+  done < <(released_series "$CACHE/tools/$RELEASES_FILE")
+  if ((missed)); then
+    rm -rf "$lists"
+    mv "$lists.kept" "$lists"
+    installed_release "$want"
+    say "$MSG_OFFLINE"
+    return
+  fi
+  rm -rf "$lists.kept"
+  [[ -d $LOOK ]] || die "$MSG_NO_MATCH" "$want"
+  say "$MSG_NO_MATCH_KEPT" "$want"
+  KEPT=1
+}
+
+# ----------------------------------------------------------------- 7. Fetch
+
+# Runs apt with the private configuration.
+papt() { APT_CONFIG=$CACHE/apt.conf "$@"; }
+
+# Prints the newest entries of Ubuntu's package lists for the given packages.
+pshow() { papt apt-cache show --no-all-versions "$@" 2>/dev/null || true; }
+
+# Gives folders to apt's own user, where the system has one.
+for_apt() { ! id _apt &>/dev/null || chown _apt "$@"; }
+
+# Writes the private apt configuration and its folders.
+private_apt() {
+  local a=$CACHE/apt
+  mkdir -p "$a"/etc/{apt.conf.d,preferences.d,sources.list.d,trusted.gpg.d} \
+    "$a/state/lists/partial" "$a/cache/archives/partial" "$CACHE/debs" "$CACHE/unpack"
+  touch "$a/state/status"
+  for_apt "$a/state/lists/partial" "$a/cache/archives/partial" "$CACHE/debs"
+  cat >"$CACHE/apt.conf" <<EOF
+Dir::Etc "$a/etc";
+Dir::Etc::main "$a/etc/apt.conf";
+Dir::Etc::parts "$a/etc/apt.conf.d";
+Dir::Etc::sourcelist "$a/etc/sources.list";
+Dir::Etc::sourceparts "$a/etc/sources.list.d";
+Dir::Etc::preferences "$a/etc/preferences";
+Dir::Etc::preferencesparts "$a/etc/preferences.d";
+Dir::Etc::trusted "$a/etc/trusted.gpg";
+Dir::Etc::trustedparts "$a/etc/trusted.gpg.d";
+Dir::State "$a/state";
+Dir::State::status "$a/state/status";
+Dir::Cache "$a/cache";
+APT::Architecture "$ARCH";
+APT::Architectures { "$ARCH"; };
+Acquire::Languages "none";
+EOF
+}
+
+# Downloads the keyring and the release list from Debian and unpacks them in the cache.
+fetch_tools() {
+  local pkg dir=$CACHE/tools
+  mkdir -p "$dir/debs"
+  for_apt "$dir/debs"
+  if ! (cd "$dir/debs" && rm -f ./*.deb && quiet apt-get download "${TOOL_PKGS[@]}"); then
+    if [[ -f $dir/$KEYRING_FILE && -f $dir/$RELEASES_FILE && -d $LOOK ]]; then
+      OFFLINE=1
+      say "$MSG_OFFLINE"
+      return
+    fi
+    say "$MSG_ASK_REFRESH" "${TOOL_PKGS[*]}"
+    need_consent "$MSG_Q_REFRESH"
+    quiet apt-get "${APT_WAIT[@]}" update || die "$MSG_NO_NETWORK"
+    (cd "$dir/debs" && quiet apt-get download "${TOOL_PKGS[@]}") || die "$MSG_NO_NETWORK"
+  fi
+  for pkg in "$dir"/debs/*.deb; do
+    dpkg-deb -x "$pkg" "$dir"
+  done
+}
+
+# Reads the signed package lists of a series; tries each archive.
+read_lists() {
+  local archive pocket a=$CACHE/apt
+  for archive in "${ARCHIVES[@]}"; do
+    for pocket in "${POCKETS[@]}"; do
+      printf 'deb [signed-by=%s] %s %s%s %s\n' \
+        "$CACHE/tools/$KEYRING_FILE" "$archive" "$1" "$pocket" "$COMPONENT"
+    done >"$a/etc/sources.list"
+    rm -rf "$a/state/lists"
+    mkdir -p "$a/state/lists/partial"
+    for_apt "$a/state/lists/partial"
+    if papt apt-get update -o APT::Update::Error-Mode=any >>"$LOG" 2>&1; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# Prints the newest version of GNOME Shell in the lists just read.
+shell_version() {
+  pshow "$SHELL_PKG" |
+    sed -n 's/^Version: //p' | head -n 1
+}
+
+# Reads version, file name, size and strongest checksum of every taken package, in one pass.
+read_candidates() {
+  local pkg rest
+  CAND=()
+  while read -r pkg rest; do
+    CAND[$pkg]=$rest
+  done < <(pshow "${PKGS[@]}" | awk '
+    function out() { if (p != "") print p, v, f, s, h; p = h = "" }
+    /^Package: / { out(); p = $2 }
+    /^Version: / { v = $2 }
+    /^Filename: / { f = $2 }
+    /^Size: / { s = $2 }
+    /^SHA(256|512): / && length($2) > length(h) - 7 { h = tolower(substr($1, 1, 6)) ":" $2 }
+    END { out() }')
+}
+
+# Prints the names in the dependency fields of Ubuntu packages.
+depends_of() {
+  pshow "$@" |
+    sed -n 's/^\(Depends\|Recommends\): //p' | tr ',|' '\n' |
+    sed 's/ *(.*//; s/:any$//; s/^ *//; s/ *$//' | sort -u
+}
+
+# Works out which Ubuntu packages are taken.
+plan_packages() {
+  local deps name
+  deps=$(depends_of "$PKG_DESKTOP")
+  EXT_PKGS=()
+  while read -r name; do
+    [[ -z $name ]] || EXT_PKGS+=("$name")
+  done < <(grep -E "$EXT_PKG_PATTERN" <<<"$deps")
+  WALL_PKGS=("$PKG_WALLPAPERS")
+  while read -r name; do
+    [[ -z $name ]] || WALL_PKGS+=("$name")
+  done < <(depends_of "$PKG_WALLPAPERS" | grep "^$PKG_WALLPAPERS-")
+  TERMINAL=$(
+    # shellcheck disable=SC2086
+    pshow $deps |
+      awk -v want="$TERMINAL_PROVIDES" '
+        /^Package: / { pkg = $2 }
+        /^Provides: / && index($0, want) && !found { print pkg; found = 1 }'
+  )
+  FONT_PKGS=()
+  while read -r name; do
+    [[ -n $name && $name != "$PKG_FONTS" ]] || continue
+    installed "$name" || FONT_PKGS+=("$name")
+  done < <(grep -E "$FONT_PKG_PATTERN" <<<"$deps")
+  PKGS=("$PKG_SESSION" "$PKG_MODE" "$PKG_SETTINGS" "$PKG_DAEMON" "${PKG_DATA[@]}" "$PKG_FONTS"
+    "${FONT_PKGS[@]}" "${WALL_PKGS[@]}" "${EXT_PKGS[@]}")
+  [[ -z $TERMINAL ]] || PKGS+=("$TERMINAL")
+  ((${#EXT_PKGS[@]})) || die "$MSG_BAD_SHAPE" "$PKG_DESKTOP"
+}
+
+# Path of a package's file in the cache.
+deb_file() {
+  local version file
+  read -r version file _ <<<"${CAND[$1]}"
+  printf '%s/debs/%s' "$CACHE" "${file##*/}"
+}
+
+# True when a cached package file matches Ubuntu's signed list.
+verified() {
+  local file sum
+  file=$(deb_file "$1") sum=${CAND[$1]##* }
+  [[ -f $file && $sum == sha*:* ]] && "${sum%%:*}sum" "$file" | grep -q "^${sum#*:} "
+}
+
+# Lists the packages to download and adds up their size.
+plan_fetch() {
+  local pkg version size was
+  FETCH=() FETCH_WHY=() FETCH_KB=0 VERSIONS=() UPDATED=()
+  read_candidates
+  for pkg in "${PKGS[@]}"; do
+    [[ -n ${CAND[$pkg]:-} ]] || die "$MSG_BAD_SHAPE" "$pkg"
+    read -r version _ size _ <<<"${CAND[$pkg]}"
+    VERSIONS+=("$pkg ${CAND[$pkg]}")
+    verified "$pkg" && continue
+    was=$(state_get "pkg" | awk -v p="$pkg" '$1 == p { print $2 }')
+    FETCH+=("$pkg")
+    if [[ -n $was && $was != "$version" ]]; then
+      FETCH_WHY+=("$(fmt "$MSG_S_NEWER" "$was" "$version")")
+      UPDATED+=("$pkg")
+    elif [[ -f $(deb_file "$pkg") ]]; then
+      FETCH_WHY+=("$ST_DAMAGED")
+    else
+      FETCH_WHY+=("$ST_MISSING")
+    fi
+    FETCH_KB=$((FETCH_KB + size / 1024))
+  done
+}
+
+# Downloads what is missing and verifies every package.
+fetch_packages() {
+  local pkg got version size
+  for pkg in "${FETCH[@]}"; do
+    read -r version _ size _ <<<"${CAND[$pkg]}"
+    doing "$pkg $version ($(size_of "$size"))"
+    rm -f "$CACHE/debs/${pkg}"_*.deb
+    (cd "$CACHE/debs" && papt apt-get download "$pkg" >>"$LOG" 2>&1) || die "$MSG_UNVERIFIED" "$pkg"
+    got=$(find "$CACHE/debs" -name "${pkg}_*.deb" -print -quit)
+    [[ $got == "$(deb_file "$pkg")" ]] || mv "$got" "$(deb_file "$pkg")"
+    verified "$pkg" || die "$MSG_UNVERIFIED" "$pkg"
+    did "$ST_DOWNLOADED"
+  done
+  doing "$(fmt "$MSG_F_CACHED" "$((${#PKGS[@]} - ${#FETCH[@]}))")"
+  for pkg in "${PKGS[@]}"; do
+    verified "$pkg" || die "$MSG_UNVERIFIED" "$pkg"
+  done
+  did "$ST_VERIFIED"
+}
+
+# Unpacks the files of every package; install scripts are not extracted.
+unpack_packages() {
+  local pkg file
+  rm -rf "$CACHE/unpack"
+  for pkg in "${PKGS[@]}"; do
+    file=$(deb_file "$pkg")
+    mkdir -p "$CACHE/unpack/$pkg"
+    if [[ $pkg == "$TERMINAL" ]]; then
+      dpkg-deb --fsys-tarfile "$file" |
+        tar -x -C "$CACHE/unpack/$pkg" --wildcards "$OVERRIDES" "*/$APP_DIR/*.desktop" 2>>"$LOG" || true
+    elif [[ $pkg == "$PKG_DAEMON" ]]; then
+      dpkg-deb --fsys-tarfile "$file" |
+        tar -x -C "$CACHE/unpack/$pkg" --wildcards "*/$SCHEMA_DIR/$KEYS_SCHEMA.gschema.xml" 2>>"$LOG" || true
+    else
+      dpkg-deb -x "$file" "$CACHE/unpack/$pkg"
+    fi
+  done
+}
+
+# Lists the library packages the extensions need and Debian lacks.
+plan_debs() {
+  local name
+  DEBS=()
+  while read -r name; do
+    [[ $name =~ $LIB_PKG_PATTERN && ! $name =~ $BLOCKED_PKG_PATTERN ]] || continue
+    installed "$name" || DEBS+=("$name")
+  done < <(depends_of "${EXT_PKGS[@]}")
+  WANT_TERMINAL=""
+  [[ -z $TERMINAL ]] || installed "$TERMINAL" || WANT_TERMINAL=$TERMINAL
+}
+
+# Simulates the installation of Debian packages; stops if anything else would change.
+simulate_debs() {
+  local out
+  ((${#DEBS[@]})) || return 0
+  if ! out=$(apt-get install --simulate --no-install-recommends "${DEBS[@]}" 2>&1); then
+    say "$MSG_ASK_REFRESH" "${DEBS[*]}"
+    need_consent "$MSG_Q_REFRESH"
+    quiet apt-get "${APT_WAIT[@]}" update || die "$MSG_NO_NETWORK"
+    out=$(apt-get install --simulate --no-install-recommends "${DEBS[@]}" 2>&1) ||
+      die "$MSG_DEB_FAILED" "${DEBS[*]}"
+  fi
+  ! grep -Eq '^(Remv |Inst [^ ]+ \[)' <<<"$out" || die "$MSG_WOULD_CHANGE" "${DEBS[*]}"
+  mapfile -t NEW_DEBS < <(awk '$1=="Inst"{print $2}' <<<"$out")
+}
+
+# Installs the simulated Debian packages and records them at once.
+install_debs() {
+  local deb
+  if ((${#DEBS[@]} == 0)); then
+    row "$MSG_S_DEBS" "$ST_NOT_NEEDED"
+    return 0
+  fi
+  for deb in "${NEW_DEBS[@]}"; do
+    grep -qxF "deb=$deb" "$STAGE/state" || printf 'deb=%s\n' "$deb" >>"$STAGE/state"
+  done
+  doing "$MSG_S_DEBS"
+  quiet env DEBIAN_FRONTEND=noninteractive apt-get "${APT_WAIT[@]}" install -y --no-install-recommends "${DEBS[@]}" ||
+    die "$MSG_DEB_FAILED" "${DEBS[*]}"
+  did "$ST_INSTALLED"
+  for deb in "${NEW_DEBS[@]}"; do item "$deb" "$ST_INSTALLED"; done
+}
+
+# ----------------------------------------------------------------- 8. Build
+
+# Copies Ubuntu's files into the staging folder.
+build_look() {
+  local pkg kind ext src found u=$CACHE/unpack s=$STAGE/share
+  remove_own "$STAGE"
+  make_own "$STAGE"
+  mkdir -p "$s/$EXT_DIR" "$s/$MODE_DIR" "$s/$SCHEMA_DIR" "$s/$SESSION_DIR" "$STAGE/dconf/defaults.d"
+  for pkg in "${PKG_DATA[@]}" "${WALL_PKGS[@]}"; do
+    for kind in "${DATA_KINDS[@]}"; do
+      [[ ! -d $u/$pkg$SYS_SHARE/$kind ]] || {
+        mkdir -p "$s/$kind"
+        cp -a "$u/$pkg$SYS_SHARE/$kind/." "$s/$kind/"
+      }
+    done
+  done
+  [[ -d $u/$PKG_FONTS$SYS_SHARE/$FONT_DIR ]] || die "$MSG_BAD_SHAPE" "$PKG_FONTS"
+  mkdir -p "$STAGE/fonts"
+  for pkg in "$PKG_FONTS" "${FONT_PKGS[@]}"; do
+    [[ ! -d $u/$pkg$SYS_SHARE/$FONT_DIR ]] || cp -a "$u/$pkg$SYS_SHARE/$FONT_DIR/." "$STAGE/fonts/"
+  done
+  cp -a "$u/$PKG_SESSION$SYS_SHARE/$SESSION_DIR/." "$s/$SESSION_DIR/" 2>>"$LOG" ||
+    die "$MSG_BAD_SHAPE" "$PKG_SESSION"
+  for ext in "${EXTENSIONS[@]}"; do
+    found=""
+    for src in "$u"/*"$SYS_SHARE/$EXT_DIR/$ext"; do
+      [[ -d $src ]] || continue
+      cp -a "$src" "$s/$EXT_DIR/"
+      found=1
+    done
+    [[ -n $found ]] || left_out "$ext" "$MSG_WHY_ABSENT"
+  done
+  chmod -R u=rwX,go=rX "$STAGE"
+}
+
+# Copies the settings lists that a placed extension names; those of other extensions stay out.
+place_schemas() {
+  local pkg src id
+  for pkg in "${EXT_PKGS[@]}"; do
+    for src in "$CACHE/unpack/$pkg$SYS_SHARE/$SCHEMA_DIR"/*.gschema.xml; do
+      [[ -f $src ]] || continue
+      while read -r id; do
+        grep -rqF -e "\"$id\"" -e "'$id'" "$STAGE/share/$EXT_DIR" || continue
+        cp -a "$src" "$STAGE/share/$SCHEMA_DIR/"
+        break
+      done < <(grep -o '<schema [^>]*' "$src" | sed -n 's/.* id="\([^"]*\)".*/\1/p')
+    done
+  done
+}
+
+# -------------------------------------------------------------- 9. Generate
+
+# Reads the session's name from Ubuntu's session entries.
+find_session() {
+  local file
+  for file in "$CACHE/unpack/$PKG_SESSION$SYS_SHARE/$ENTRY_KIND"/*.desktop; do
+    SESSION=$(sed -n 's/^Exec=.*--session=\([^ ]*\).*/\1/p' "$file" | head -n 1)
+    [[ -z $SESSION || ${file##*/} != "$SESSION.desktop" ]] || {
+      ENTRY_SRC=$file
+      # shellcheck disable=SC2059
+      printf -v DROPIN "$UNIT_NAME" "$SESSION"
+      return
+    }
+  done
+  die "$MSG_BAD_SHAPE" "$PKG_SESSION"
+}
+
+# Writes the session entry: Ubuntu's own, with the three variables in front of its command.
+make_entry() {
+  mkdir -p "$STAGE/entry"
+  sed "s|^Exec=|Exec=env XDG_DATA_DIRS=$LOOK/share:$DATA_DIRS DCONF_PROFILE=$LOOK/dconf/profile FONTCONFIG_FILE=$LOOK/$FONT_CONF |" \
+    "$ENTRY_SRC" >"$STAGE/entry/$SESSION.desktop"
+  DESKTOP_NAMES=$(sed -n 's/^DesktopNames=//p' "$ENTRY_SRC")
+  SESSION_LABEL=$(sed -n 's/^Name=//p' "$ENTRY_SRC" | head -n 1)
+  rm -rf "$STAGE/unit"
+  cp -a "$CACHE/unpack/$PKG_SESSION/usr/$UNIT_KIND/$DROPIN" \
+    "$STAGE/unit" 2>>"$LOG" || die "$MSG_BAD_SHAPE" "$PKG_SESSION"
+  MODE=$(grep -oh 'GNOME_SHELL_SESSION_MODE=[^ ]*\|org\.gnome\.Shell@[^.]*' \
+    "$ENTRY_SRC" "$STAGE/unit"/* | head -n 1 | sed 's/.*[=@]//' || true)
+  MODE=${MODE:-$SESSION}
+}
+
+# Writes the session's font configuration: Debian's own, then the look's fonts and what Ubuntu's font packages switch on.
+make_fonts() {
+  local pkg link name file dir=$STAGE/${FONT_CONF%/*}
+  mkdir -p "$dir/conf.d"
+  for pkg in "$PKG_FONTS" "${FONT_PKGS[@]}"; do
+    for link in "$CACHE/unpack/$pkg/$FONT_CONF_DIR"/*.conf; do
+      [[ -e $link || -L $link ]] || continue
+      name=${link##*/}
+      file=$(find "$CACHE/unpack/$pkg" -type f -name "$name" -print -quit)
+      [[ -n $file ]] || continue
+      sed "s|$SYS_SHARE/$FONT_DIR/|$LOOK/fonts/|g" "$file" >"$dir/conf.d/$name"
+    done
+  done
+  cat >"$STAGE/$FONT_CONF" <<EOF
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <include ignore_missing="yes">$SYS_FONT_CONF</include>
+  <dir>$LOOK/fonts</dir>
+  <include ignore_missing="yes">$LOOK/${FONT_CONF%/*}/conf.d</include>
+</fontconfig>
+EOF
+}
+
+# True when the resource file the Shell would load is Ubuntu's own.
+same_resource() { cmp -s "$SYS_SHELL_DIR/$1" "$STAGE/share/${SYS_SHELL_DIR##*/}/$1"; }
+
+# Writes the Shell mode: Ubuntu's own, without unreachable resources and unplaced extensions; unknown extensions are named.
+make_mode() {
+  local src=$CACHE/unpack/$PKG_MODE$SYS_SHARE/$MODE_DIR/$MODE.json key value gone placed
+  [[ -f $src ]] || die "$MSG_BAD_SHAPE" "$PKG_MODE"
+  gone=$(jq -r --arg end "$RESOURCE_SUFFIX" 'to_entries[]
+    | select(.value | type == "string" and endswith($end))
+    | "\(.key)\t\(.value)"' "$src" | while IFS=$'\t' read -r key value; do
+    same_resource "$value" || printf '%s\n' "$key"
+  done | jq -R . | jq -sc .)
+  placed=$(find "$STAGE/share/$EXT_DIR" -mindepth 1 -maxdepth 1 -printf '%f\n' | jq -R . | jq -sc .)
+  jq --argjson gone "$gone" --argjson placed "$placed" '
+    delpaths($gone | map([.]))
+    | .enabledExtensions |= map(select(. as $e | $placed | index($e)))
+  ' "$src" >"$STAGE/share/$MODE_DIR/$MODE.json"
+  while read -r key; do
+    [[ -z $key || " ${EXTENSIONS[*]} " == *" $key "* ]] || left_out "$key" "$MSG_WHY_UNKNOWN"
+  done < <(jq -r --argjson placed "$placed" \
+    '.enabledExtensions[] | select(. as $e | $placed | index($e) | not)' "$src")
+}
+
+# Places the variants of the Shell's style sheet that Ubuntu keeps in a resource file the Shell cannot reach.
+make_variants() {
+  local src=$CACHE/unpack/$PKG_MODE$SYS_SHARE/$MODE_DIR/$MODE.json dir=$STAGE/share/$SHELL_THEME_DIR
+  local sheet res file item name
+  sheet=$(jq -r '.stylesheetName // empty' "$src")
+  [[ -n $sheet ]] || return 0
+  while read -r res; do
+    file=$STAGE/share/${SYS_SHELL_DIR##*/}/$res
+    [[ -n $res && -f $file ]] || continue
+    ! same_resource "$res" || continue
+    while read -r item; do
+      name=${item#"$SHELL_RESOURCE_PREFIX"}
+      [[ $name == "${sheet%.*}"-*".${sheet##*.}" && ! -e $dir/$name ]] || continue
+      gresource extract "$file" "$item" >"$dir/$name" 2>>"$LOG" || die "$MSG_BAD_SHAPE" "$res"
+      log "style sheet variant placed: $name"
+    done < <(gresource list "$file" 2>>"$LOG")
+  done < <(jq -r --arg end "$RESOURCE_SUFFIX" '.[] | strings | select(endswith($end))' "$src")
+}
+
+# Writes the wallpaper lists with their paths fitted to the look's folder.
+make_wallpaper_lists() {
+  local file out
+  mkdir -p "$STAGE/share/$WALL_LIST_DIR"
+  for file in "$CACHE/unpack"/*"$SYS_SHARE/$WALL_LIST_DIR"/*.xml; do
+    [[ -f $file ]] || continue
+    out=$STAGE/share/$WALL_LIST_DIR/${file##*/}
+    sed "s|$SYS_SHARE/$WALL_DIR/|$LOOK/share/$WALL_DIR/|g" "$file" >"$out"
+  done
+}
+
+# Fits the paths in a value to the look's folder; fails when a path exists nowhere.
+fit_paths() {
+  local value=$1 path rest
+  while read -r path; do
+    rest=${path#"$SYS_SHARE"/}
+    if [[ -e $STAGE/share/$rest ]]; then
+      value=${value//"$path"/"$LOOK/share/$rest"}
+    elif [[ ! -e $path ]]; then
+      return 1
+    fi
+  done < <(grep -o "$SYS_SHARE/[^'\"<>, ]*" <<<"$value" | sort -u)
+  printf '%s' "$value"
+}
+
+# Keeps of a list of applications those that are installed.
+installed_apps() {
+  local value=$1 app dir kept=()
+  while read -r app; do
+    for dir in "$STAGE/share" ${DATA_DIRS//:/ }; do
+      [[ ! -f $dir/$APP_DIR/$app ]] || {
+        kept+=("'$app'")
+        break
+      }
+    done
+  done < <(grep -o "'[^']*'" <<<"$value" | tr -d "'")
+  ((${#kept[@]})) || {
+    printf '%s' "$EMPTY_LIST"
+    return 0
+  }
+  local IFS=,
+  printf '[%s]' "${kept[*]}"
+}
+
+# Picks from Ubuntu's defaults files the winning value of each key for this session.
+read_overrides() {
+  awk -v names="$DESKTOP_NAMES" '
+    BEGIN { n = split(names, a, ";"); for (i = 1; i <= n; i++) if (a[i] != "") rank[a[i]] = n - i + 1 }
+    /^[[:space:]]*(#|$)/ { next }
+    /^\[/ {
+      s = $0; gsub(/^\[|\][[:space:]]*$/, "", s); r = 0; schema = s
+      i = index(s, ":")
+      if (i) { schema = substr(s, 1, i - 1); d = substr(s, i + 1); r = (d in rank) ? rank[d] : -1 }
+      next
+    }
+    r >= 0 && (i = index($0, "=")) {
+      k = substr($0, 1, i - 1); v = substr($0, i + 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", k); gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+      id = schema "\t" k
+      if (!(id in best) || r >= best[id]) { best[id] = r; val[id] = v }
+    }
+    END { for (id in val) print id "\t" val[id] }
+  ' "$@" | LC_ALL=C sort
+}
+
+# Prints a style sheet of the look, unpacked when the theme keeps it in a resource file.
+sheet_text() {
+  local res file
+  res=$(sed -n 's|.*resource://\([^")]*\).*|\1|p' "$1" | head -n 1)
+  [[ -n $res ]] || {
+    cat "$1"
+    return 0
+  }
+  for file in "${1%/*}"/*"$RESOURCE_SUFFIX"; do
+    gresource extract "$file" "$res" 2>>"$LOG" && return 0
+  done
+  return 1
+}
+
+# Writes Ubuntu's default values as a settings database for the session.
+make_defaults() {
+  local schema key value path last="" out=$STAGE/dconf/defaults.d/00-ubuntu files=()
+  local -A paths keys profiles
+  mapfile -t files < <(find "$CACHE/unpack/$PKG_SETTINGS" "${EXT_PKGS[@]/#/$CACHE/unpack/}" \
+    ${TERMINAL:+"$CACHE/unpack/$TERMINAL"} -name "$OVERRIDES" 2>/dev/null | sort)
+  while read -r schema path; do
+    paths[$schema]=$path
+  done < <(look_gsettings list-schemas --print-paths)
+  : >"$out"
+  while IFS=$'\t' read -r schema key value; do
+    if [[ $schema =~ $BLOCKED_SCHEMAS || $key =~ $BLOCKED_KEYS ]]; then
+      log "default left out (blocked): $schema $key"
+      continue
+    fi
+    [[ -n ${paths[$schema]:-} ]] || first_profile "$schema"
+    [[ -z ${paths[$schema]:-} || -n ${keys[$schema]:-} ]] || keys[$schema]=$(look_gsettings list-keys "$schema")
+    if ! has_keys "${keys[$schema]:-}" "$key"; then
+      log "default left out (not on this Debian): $schema $key"
+      continue
+    fi
+    [[ ! $value =~ $APP_LIST_PATTERN ]] || value=$(installed_apps "$value")
+    value=$(fit_paths "$value") || {
+      log "default left out (path not found): $schema $key"
+      continue
+    }
+    [[ $schema == "$last" ]] || printf '\n[%s]\n' "$(group_of "${paths[$schema]}")" >>"$out"
+    printf '%s=%s\n' "$key" "$value" >>"$out"
+    last=$schema
+  done < <(read_overrides "${files[@]}")
+  for schema in "${!profiles[@]}"; do
+    printf "\n[%s]\n%s=['%s']\n%s='%s'\n" "$(group_of "${paths[$schema]}")" \
+      "$PROFILE_LIST_KEY" "${profiles[$schema]}" "$PROFILE_DEFAULT_KEY" "${profiles[$schema]}" >>"$out"
+  done
+  terminal_colours
+  terminal_shortcut
+  printf 'user-db:%s\nfile-db:%s\n' "$NAME" "$LOOK/dconf/defaults" >"$STAGE/dconf/profile"
+  printf 'user-db:%s\n' "$NAME" >"$STAGE/dconf/own"
+}
+
+# Compiles the settings lists and the defaults with GNOME's own tools.
+compile_all() {
+  quiet glib-compile-schemas --strict "$STAGE/share/$SCHEMA_DIR" || die "$MSG_BAD_SHAPE" "$SCHEMA_DIR"
+  make_defaults
+  quiet dconf compile "$STAGE/dconf/defaults" "$STAGE/dconf/defaults.d" || die "$MSG_BAD_SHAPE" dconf
+}
+
+# Writes the state file; packages installed from Debian and the note of the default session are carried over.
+write_state() {
+  {
+    printf 'version=%s\nseries=%s\nrelease=%s\nended=%s\nshell_major=%s\ndate=%s\n' \
+      "$VERSION" "$SERIES" "$RELEASE" "$ENDED" "$SHELL_MAJOR" "$(date +%F)"
+    printf 'pkg=%s\n' "${VERSIONS[@]}"
+    grep -E '^(deb|default_[a-z]+)=' "$LOOK/state" 2>/dev/null || true
+  } >"$STAGE/state"
+}
+
+# ----------------------------------------------------------- 10. Exceptions
+#
+# Every place where the script departs from one of the project's rules. The
+# rules are in docs/01-rules.md, the full list with reasons in
+# docs/11-exceptions.md and in the README.
+#
+#   Rule 3.6, files are used as they are:
+#     - paths fitted in copies of Ubuntu's files (D21): make_entry, make_mode,
+#       make_fonts, make_wallpaper_lists, fit_paths, in section 9
+#     - the terminal's colours, written as a setting (D72, D75): first_profile,
+#       terminal_colours
+#     - the terminal's shortcut, written as a setting (D81): terminal_command,
+#       terminal_shortcut
+#   Rule 3.7, nothing stands in for a missing part:
+#     - Debian's logo in the place of Ubuntu's (D8, D73): swap_logo
+#   Rule 4.2, no release number in the script:
+#     - the oldest supported Debian (D69): OLDEST_DEBIAN, in section 2
+#   Rule 4.4, Ubuntu's files are followed and nothing is assumed:
+#     - the extensions are taken by known name (D6): EXTENSIONS, in section 2
+
+# Puts Debian's logo where the look's icons carry Ubuntu's: the applications button and the distributor's icons.
+swap_logo() {
+  local name file dir found=()
+  # shellcheck disable=SC2059
+  name=$(printf "$GRID_ICON" "$MODE")
+  if [[ -f $DEBIAN_LOGO ]]; then
+    for name in "$name" "${LOGO_ICONS[@]/%/-symbolic}"; do
+      mapfile -t found < <(find "$STAGE/share/$ICON_DIR" \( -type f -o -type l \) -name "$name.${DEBIAN_LOGO##*.}")
+      for file in "${found[@]}"; do
+        cp --remove-destination "$DEBIAN_LOGO" "$file"
+        log "logo replaced with Debian's: $file"
+      done
+    done
+  else
+    log "logo kept, Debian's was not found: $DEBIAN_LOGO"
+  fi
+  [[ -f $DEBIAN_LOGO_FULL ]] || {
+    log "logo kept, Debian's was not found: $DEBIAN_LOGO_FULL"
+    return 0
+  }
+  for name in "${LOGO_ICONS[@]}"; do
+    mapfile -t found < <(find "$STAGE/share/$ICON_DIR" \( -type f -o -type l \) -name "$name.*")
+    for file in "${found[@]}"; do
+      dir=${file%/*}
+      dir=${file%/*/*/*}/scalable/${dir##*/}
+      [[ -d $dir ]] || continue
+      rm -f "$file"
+      cp --remove-destination "$DEBIAN_LOGO_FULL" "$dir/$name.${DEBIAN_LOGO_FULL##*.}"
+      log "logo replaced with Debian's: $file"
+    done
+  done
+}
+
+# Gives a profile list, which has no path of its own, the path of a first profile.
+first_profile() {
+  local schema=$1 parent=${1%"$PROFILE_SUFFIX"} id own
+  [[ $parent != "$schema" && -n ${paths[$parent]:-} ]] || return 0
+  own=$(look_gsettings list-keys "$parent") || return 0
+  has_keys "$own" "$PROFILE_LIST_KEY" "$PROFILE_DEFAULT_KEY" || return 0
+  id=$(printf '%s' "$NAME" | md5sum)
+  id=${id%% *}
+  own=$(look_gsettings list-keys "$schema:${paths[$parent]}$PROFILE_SUBPATH/$id/") || return 0
+  paths[$schema]=${paths[$parent]}$PROFILE_SUBPATH/$id/
+  keys[$schema]=$own
+  profiles[$parent]=$id
+}
+
+# Gives Debian's terminal the colours that Ubuntu's theme holds for Ubuntu's own terminal.
+terminal_colours() {
+  local theme sheet found bg fg id path own
+  [[ -n ${paths[$TERM_LIST]:-} ]] || return 0
+  theme=$(sed -n "s/^$THEME_KEY=[\"']\(.*\)[\"']$/\1/p" "$out" | head -n 1)
+  sheet=$STAGE/share/$THEME_DIR/$theme/$THEME_SHEET
+  [[ -n $theme && -f $sheet ]] || return 0
+  found=$(sheet_text "$sheet" | awk -v rule="$TERM_RULE {" -v props="${TERM_PROPS[0]}|${TERM_PROPS[1]}" '
+    $0 == rule { on = 1; next }
+    on && $0 ~ "^[[:space:]]*(" props "):" {
+      k = $0; sub(/^[[:space:]]*/, "", k); sub(/:.*/, "", k)
+      v = $0; sub(/^[^:]*:[[:space:]]*/, "", v); sub(/;.*/, "", v)
+      print k "=" v
+    }
+    on && /}/ { on = 0 }
+  ' || true)
+  bg=$(sed -n "s/^${TERM_PROPS[0]}=//p" <<<"$found" | head -n 1)
+  fg=$(sed -n "s/^${TERM_PROPS[1]}=//p" <<<"$found" | head -n 1)
+  [[ $bg =~ ^(#[0-9A-Fa-f]+|[a-z]+)$ && $fg =~ ^(#[0-9A-Fa-f]+|[a-z]+)$ ]] || {
+    log "terminal colours left out: no rule in $sheet"
+    return 0
+  }
+  id=$(look_gsettings get "$TERM_LIST" "$TERM_LIST_KEY" | tr -d "'") || return 0
+  path=${paths[$TERM_LIST]}:$id/
+  own=$(look_gsettings list-keys "$TERM_PROFILE:$path") || return 0
+  has_keys "$own" "${TERM_KEYS[@]}" || return 0
+  printf "\n[%s]\n%s=false\n%s='%s'\n%s='%s'\n" "$(group_of "$path")" \
+    "${TERM_KEYS[0]}" "${TERM_KEYS[1]}" "$bg" "${TERM_KEYS[2]}" "$fg" >>"$out"
+  log "terminal colours from $sheet: $bg $fg"
+}
+
+# Prints the command of Ubuntu's default terminal, read from the application entry in its package.
+terminal_command() {
+  local file entry
+  for file in "$CACHE/unpack/$TERMINAL$SYS_SHARE/$APP_DIR"/*.desktop; do
+    [[ -f $file ]] || continue
+    entry=$(awk -v group="$ENTRY_GROUP" '/^\[/ { on = ($0 == group) } on' "$file")
+    grep -q "^Categories=.*$TERM_CATEGORY" <<<"$entry" || continue
+    ! grep -qi '^NoDisplay=true' <<<"$entry" || continue
+    sed -n 's/^Exec=//p' <<<"$entry" | head -n 1 | sed 's/ *%[A-Za-z]//g'
+    return 0
+  done
+}
+
+# Gives the session Ubuntu's keys for opening the terminal, as a shortcut of Debian's own kind.
+terminal_shortcut() {
+  local src=$CACHE/unpack/$PKG_DAEMON$SYS_SHARE/$SCHEMA_DIR/$KEYS_SCHEMA.gschema.xml
+  local base=${paths[$KEYS_SCHEMA]:-} own found binding label command="" path
+  [[ -n $base && -f $src ]] || return 0
+  own=$(look_gsettings list-keys "$KEYS_SCHEMA") || return 0
+  ! has_keys "$own" "$KEYS_TERMINAL" && has_keys "$own" "$KEYS_LIST" || return 0
+  path=$base$KEYS_LIST/$NAME/
+  own=$(look_gsettings list-keys "$KEYS_ITEM:$path") || return 0
+  has_keys "$own" "${KEYS_FIELDS[@]}" || return 0
+  found=$(awk -v want="$KEYS_TERMINAL" '
+    /<key / { on = index($0, "name=\"" want "\"") && index($0, "type=\"as\"") }
+    on && /<default>/ { d = $0; sub(/.*<default>/, "", d); sub(/<\/default>.*/, "", d) }
+    on && /<summary>/ { s = $0; sub(/.*<summary>/, "", s); sub(/<\/summary>.*/, "", s) }
+    /<\/key>/ { on = 0 }
+    END { print d; print s }
+  ' "$src" | sed 's/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g')
+  binding=$(sed -n 1p <<<"$found" | grep -o "'[^']*'" | head -n 1 | tr -d "'" || true)
+  label=$(sed -n 2p <<<"$found")
+  if [[ -n $TERMINAL ]] && { installed "$TERMINAL" || [[ " ${DEBS[*]:-} " == *" $TERMINAL "* ]]; }; then
+    command=$(terminal_command)
+  fi
+  [[ -n $command ]] || command=$(look_gsettings get "$DEFAULT_TERM" "$DEFAULT_TERM_KEY" | tr -d "'") || return 0
+  [[ -n $binding && -n $label && -n $command && $label$command != *"'"* ]] || {
+    log "terminal shortcut left out: keys, name or command not found"
+    return 0
+  }
+  printf "\n[%s]\n%s=['%s']\n\n[%s]\n%s='%s'\n%s='%s'\n%s='%s'\n" \
+    "$(group_of "$base")" "$KEYS_LIST" "$path" "$(group_of "$path")" \
+    "${KEYS_FIELDS[0]}" "$label" "${KEYS_FIELDS[1]}" "$command" "${KEYS_FIELDS[2]}" "$binding" >>"$out"
+  log "terminal shortcut: $binding runs $command"
+}
+
+# --------------------------------------------------------------- 11. Verify
+
+# Leaves out extensions that do not state support for this GNOME Shell.
+verify_extensions() {
+  local dir name
+  for dir in "$STAGE/share/$EXT_DIR"/*/; do
+    name=$(basename "$dir")
+    jq -e --arg v "$SHELL_MAJOR" '."shell-version" | index($v)' "$dir/metadata.json" &>/dev/null || {
+      rm -rf "$dir"
+      left_out "$name" "$MSG_WHY_SHELL"
+    }
+  done
+  [[ -n $(ls -A "$STAGE/share/$EXT_DIR") ]] || die "$MSG_BAD_SHAPE" "$EXT_DIR"
+}
+
+# Stops when a file of the staging folder begins with the mark of a compiled program.
+no_programs() {
+  local found
+  while read -r found; do
+    ! cmp -s -n "${#ELF_MARK}" "$found" <(printf '%s' "$ELF_MARK") || die "$MSG_COMPILED" "$found"
+  done < <(LC_ALL=C grep -rlaF -- "$ELF_MARK" "$STAGE" || true)
+}
+
+# Checks the staging folder before anything is activated.
+verify_look() {
+  local s=$STAGE/share mode=$STAGE/share/$MODE_DIR/$MODE.json found sheet ext
+  [[ -f $STAGE/entry/$SESSION.desktop && -f $s/$SESSION_DIR/$SESSION.session && -d $STAGE/unit ]] ||
+    die "$MSG_BAD_SHAPE" "$PKG_SESSION"
+  [[ -f $STAGE/$FONT_CONF ]] || die "$MSG_BAD_SHAPE" "$FONT_CONF"
+  jq -e . "$mode" >/dev/null || die "$MSG_BAD_SHAPE" "$MODE_DIR"
+  while read -r found; do
+    same_resource "$found" || die "$MSG_BAD_SHAPE" "$found"
+  done < <(jq -r --arg end "$RESOURCE_SUFFIX" '.[] | strings | select(endswith($end))' "$mode")
+  sheet=$(jq -r '.stylesheetName // empty' "$mode")
+  [[ -z $sheet || -f $s/$SHELL_THEME_DIR/$sheet ]] || die "$MSG_BAD_SHAPE" "$sheet"
+  while read -r ext; do
+    [[ -d $s/$EXT_DIR/$ext ]] || die "$MSG_BAD_SHAPE" "$ext"
+  done < <(jq -r '.enabledExtensions[]?' "$mode")
+  no_programs
+  check_foreign "$ENTRY_DIR/$SESSION.desktop" "$UNIT_DIR/$DROPIN"
+}
+
+# ------------------------------------------------------------- 12. Activate
+
+# Enters a path in the manifest, then writes it; folders it has to create are entered too.
+place() {
+  local kind=$1 path=$2 src=$3 dir=${2%/*} entry known missing=()
+  while [[ ! -d $dir ]]; do
+    missing=("$dir/" "${missing[@]}")
+    dir=${dir%/*}
+  done
+  known=$(<"$LOOK/manifest")
+  for entry in "${missing[@]}" "$path"; do
+    grep -qxF "$entry" <<<"$known" || printf '%s\n' "$entry" >>"$LOOK/manifest"
+  done
+  mkdir -p "${path%/*}"
+  case $kind in
+    file) install -m "${4:-644}" "$src" "$path" ;;
+    dir) rm -rf "$path" && cp -a "$src" "$path" ;;
+  esac
+}
+
+# Compares the installed look with the new build and shows what was missing, changed or not the script's.
+compare_look() {
+  local self=$1 entry=$2 unit=$3 line path pair updated=0 shown=0 inside=() outside=() missing changed
+  SAME=0 REPAIRED=0
+  if [[ ! -d $LOOK ]]; then
+    row "$MSG_A_COMPARE" "$ST_NO_EARLIER"
+    return 0
+  fi
+  missing=$(fmt "$ST_AGAIN" "$ST_MISSING") changed=$(fmt "$ST_AGAIN" "$ST_CHANGED")
+  cmp -s <(grep '^pkg=' "$LOOK/state") <(grep '^pkg=' "$STAGE/state") || updated=1
+  while read -r line; do
+    path=${line#"$DIFF_ONLY"}
+    if [[ $path == "$line" ]]; then
+      path=${line#* "$LOOK"/}
+      inside+=("${path%% and "$STAGE"/*}|$changed")
+    elif [[ $path == "$STAGE"* ]]; then
+      path=${path%%: *}/${path#*: }
+      inside+=("${path#"$STAGE"/}|$missing")
+    else
+      path=${path%%: *}/${path#*: }
+      inside+=("${path#"$LOOK"/}|$ST_EXTRA")
+    fi
+  done < <(LC_ALL=C diff -r -q --no-dereference -x manifest -x state "$LOOK" "$STAGE" 2>/dev/null || true)
+  for pair in "$entry|$STAGE/entry/$SESSION.desktop" "$SELF|$self" "$unit|$STAGE/unit"; do
+    path=${pair%%|*}
+    if [[ ! -e $path ]]; then
+      outside+=("$path|$missing")
+    elif ! diff -r -q --no-dereference "$path" "${pair#*|}" >/dev/null 2>&1; then
+      outside+=("$path|$changed")
+    fi
+  done
+  if ((${#inside[@]} + ${#outside[@]} == 0)); then
+    ! cmp -s <(grep -v '^date=' "$LOOK/state") <(grep -v '^date=' "$STAGE/state") || SAME=1
+    row "$MSG_A_COMPARE" "$ST_SAME"
+    return 0
+  fi
+  if ((updated)); then
+    row "$MSG_A_COMPARE" "$(fmt "$MSG_A_UPDATED" "${#inside[@]}")"
+    inside=()
+  else
+    row "$MSG_A_COMPARE" "$(fmt "$MSG_A_DIFFER" "$((${#inside[@]} + ${#outside[@]}))")"
+  fi
+  REPAIRED=$((${#inside[@]} + ${#outside[@]}))
+  for pair in "${outside[@]}" "${inside[@]}"; do
+    if ((shown == LIST_MAX)); then
+      say "$MSG_A_MORE" "$((REPAIRED - shown))"
+      break
+    fi
+    item "${pair%|*}" "${pair##*|}"
+    shown=$((shown + 1))
+  done
+}
+
+# Switches the staging folder in and writes the paths outside it, the session entry last; a download or a difference counts as a change.
+activate() {
+  local path self entry=$ENTRY_DIR/$SESSION.desktop unit=$UNIT_DIR/$DROPIN
+  self=$(realpath "$0")
+  compare_look "$self" "$entry" "$unit"
+  ((SAME && ${#NEW_DEBS[@]} == 0 && ${#FETCH[@]} == 0)) || CHANGED=1
+  doing "$MSG_A_SWITCH"
+  cp -a "$LOOK/manifest" "$STAGE/manifest" 2>/dev/null || : >"$STAGE/manifest"
+  remove_own "$OLD"
+  [[ ! -d $LOOK ]] || mv "$LOOK" "$OLD"
+  mv "$STAGE" "$LOOK"
+  remove_own "$OLD"
+  ACTIVATED=1
+  did "$ST_DONE"
+  doing "$MSG_A_PATHS"
+  place dir "$unit" "$LOOK/unit"
+  [[ $self == "$SELF" ]] || place file "$SELF" "$self" 755
+  place file "$entry" "$LOOK/entry/$SESSION.desktop"
+  while read -r path; do
+    case $path in
+      */ | "$unit" | "$SELF" | "$entry") printf '%s\n' "$path" ;;
+      *) rm -rf "$path" ;;
+    esac
+  done <"$LOOK/manifest" >"$LOOK/manifest.new"
+  { grep '/$' "$LOOK/manifest.new" || true; printf '%s\n' "$unit" "$SELF" "$entry"; } \
+    >"$LOOK/manifest"
+  rm -f "$LOOK/manifest.new"
+  did "$ST_WRITTEN"
+}
+
+# ------------------------------------------------------------- 13. Commands
+
+# Offers a newer script when the project's repository has one.
+offer_newer() {
+  local file=$CACHE/version newer
+  [[ -n $VERSION_URL ]] || return 0
+  rm -f "$file"
+  if ! quiet "$APT_HELPER" download-file "$VERSION_URL" "$file"; then
+    row "$MSG_C_NEWER" "$ST_UNREACHED"
+    return 0
+  fi
+  newer=$(head -n 1 "$file" | tr -dc '0-9.')
+  if ! dpkg --compare-versions "${newer:-0}" gt "$VERSION"; then
+    row "$MSG_C_NEWER" "$ST_NONE"
+    return 0
+  fi
+  row "$MSG_C_NEWER" "$newer"
+  say "$MSG_NEWER" "$newer" "$VERSION" "$REPO_URL"
+  ask "$MSG_Q_NEWER" || return 0
+  rm -f "$CACHE/$NAME.new"
+  quiet "$APT_HELPER" download-file "$SCRIPT_URL" "$CACHE/$NAME.new" || die "$MSG_NO_NETWORK"
+  bash -n "$CACHE/$NAME.new" || die "$MSG_NO_NETWORK"
+  [[ ! -f $SELF ]] || cp -a "$SELF" "$CACHE/$NAME.earlier"
+  install -D -m 755 "$CACHE/$NAME.new" "$SELF"
+  say "$MSG_NEWER_DONE"
+  exit 0
+}
+
+# Stops when the installed copy is newer than the script started.
+check_self() {
+  local installed=""
+  doing "$MSG_C_SELF"
+  [[ -f $0 ]] || die "$MSG_NO_FILE" "$SELF"
+  [[ ! -f $SELF ]] || installed=$(sed -n 's/^VERSION=//p' "$SELF" | head -n 1)
+  [[ -z $installed ]] || dpkg --compare-versions "$installed" le "$VERSION" ||
+    die "$MSG_OLDER_SELF" "$installed" "$VERSION"
+  did "$ST_OK"
+}
+
+# Shows what will be done and asks.
+consent() {
+  local entry version
+  if ((${#FETCH[@]} == 0 && ${#DEBS[@]} == 0)) && [[ -d $LOOK ]]; then
+    say "$MSG_PLAN_NOTHING"
+    reset_consent
+    return
+  fi
+  if ((${#FETCH[@]})); then
+    say "$MSG_PLAN_FETCH" "$((FETCH_KB / 1024 + 1))"
+    for entry in "${FETCH[@]}"; do
+      read -r version _ <<<"${CAND[$entry]}"
+      item "$entry" "$version"
+    done
+  fi
+  if ((${#DEBS[@]})); then
+    say "$MSG_PLAN_DEB"
+    for entry in "${NEW_DEBS[@]}"; do say '%s' "$ITEM_INDENT$entry"; done
+  fi
+  say "$MSG_PLAN_WHERE"
+  if [[ ! -d $LOOK ]] && read -r DEFAULT_USER _ < <(calling_user); then
+    say "$MSG_PLAN_DEFAULT" "$DEFAULT_USER"
+  fi
+  reset_consent
+  [[ -d $LOOK ]] || need_consent "$MSG_Q_INSTALL"
+  [[ ! -d $LOOK ]] || ask "$MSG_Q_UPDATE" || keep_installed
+}
+
+# At a reset: shows the settings that are cleared and asks.
+reset_consent() {
+  [[ -n $RESET_USER ]] || return 0
+  # shellcheck disable=SC2059
+  printf "$MSG_RESET_PLAN\n" "$RESET_USER" "$(user_dconf "$RESET_USER" "$RESET_UID" dump / 2>/dev/null)"
+  need_consent "$MSG_Q_RESET"
+}
+
+# At a reset: empties the settings database of the Ubuntu session through the settings service, or deletes it.
+clear_settings() {
+  [[ -n $RESET_USER ]] || return 0
+  doing "$(fmt "$MSG_S_DB" "$RESET_USER")"
+  if [[ -S $RUN_USER/$RESET_UID/bus ]]; then
+    user_dconf "$RESET_USER" "$RESET_UID" reset -f / 2>>"$LOG" || rm -f "$RESET_HOME/$USER_DB_DIR/$NAME"
+  else
+    rm -f "$RESET_HOME/$USER_DB_DIR/$NAME"
+  fi
+  CHANGED=1
+  did "$ST_CLEARED"
+}
+
+# Tells which Ubuntu release the look is taken from, and why.
+tell_release() {
+  if ((OFFLINE)); then
+    say "$MSG_RELEASE_KEPT" "$RELEASE" "$SERIES"
+  else
+    say "$MSG_RELEASE" "$SHELL_MAJOR" "$RELEASE" "$SERIES"
+  fi
+  [[ -z $ENDED ]] || say "$MSG_PLAN_ENDED" "$ENDED"
+}
+
+# Shows what is there of an installed look and what is missing, damaged or out of date.
+look_state() {
+  local n path gone=()
+  if [[ ! -d $LOOK ]]; then
+    row "$MSG_S_LOOK" "$ST_ABSENT"
+    return 0
+  fi
+  row "$MSG_S_LOOK" "$(installed_line)"
+  tally "$(fmt "$MSG_S_CACHE" "${#PKGS[@]}")" "${#FETCH[@]}" "$MSG_S_ATTENTION"
+  for n in "${!FETCH[@]}"; do item "${FETCH[n]}" "${FETCH_WHY[n]}"; done
+  tally "$MSG_S_DEBS" "${#DEBS[@]}" "$MSG_S_COUNT_MISSING"
+  for path in "${DEBS[@]}"; do item "$path" "$MSG_S_DEB_MISSING"; done
+  while read -r path; do
+    [[ $path == */ || -e $path || -L $path ]] || gone+=("$path")
+  done <"$LOOK/manifest"
+  tally "$MSG_S_PATHS" "${#gone[@]}" "$MSG_S_COUNT_MISSING"
+  for path in "${gone[@]}"; do item "$path" "$ST_MISSING"; done
+  row "$MSG_S_EXT" "$(count_dirs "$LOOK/share/$EXT_DIR")"
+}
+
+# After a "no" to an update: the installed versions are rebuilt from the cache.
+keep_installed() {
+  local pkg rest
+  say "$MSG_UPDATE_KEPT"
+  DECLINED=1 PKGS=() VERSIONS=() FETCH=() DEBS=() NEW_DEBS=() CAND=() UPDATED=()
+  while read -r pkg rest; do
+    PKGS+=("$pkg") VERSIONS+=("$pkg $rest")
+    CAND[$pkg]=$rest
+  done < <(state_get pkg)
+}
+
+# Asks about the release's default terminal when it is not installed.
+offer_terminal() {
+  [[ -n $WANT_TERMINAL ]] || return 0
+  say "$MSG_TERMINAL" "$WANT_TERMINAL"
+  if ask "$MSG_Q_TERMINAL"; then DEBS+=("$WANT_TERMINAL"); fi
+}
+
+# Makes the session the default one of the installing user: the note in the state file first, then the record.
+set_default() {
+  local before
+  [[ -n $DEFAULT_USER ]] || return 0
+  if ! before=$(record_get "$DEFAULT_USER"); then
+    DEFAULT_DONE=no
+    return 0
+  fi
+  DEFAULT_DONE=yes
+  [[ $before != "$SESSION" ]] || return 0
+  printf 'default_user=%s\ndefault_session=%s\ndefault_before=%s\n' \
+    "$DEFAULT_USER" "$SESSION" "$before" >>"$LOOK/state"
+  record_set "$DEFAULT_USER" "$SESSION" && return 0
+  sed -i '/^default_[a-z]*=/d' "$LOOK/state"
+  DEFAULT_DONE=no
+}
+
+# Finds out whether the installing user's record still names the look's session.
+default_plan() {
+  local user session now
+  user=$(state_get default_user) session=$(state_get default_session)
+  DEFAULT_USER="" DEFAULT_DONE=""
+  [[ -n $user ]] && getent passwd "$user" >/dev/null || return 0
+  DEFAULT_USER=$user
+  if now=$(record_get "$user"); then
+    [[ $now != "$session" ]] || DEFAULT_DONE=back
+  else
+    DEFAULT_DONE=no
+  fi
+}
+
+# Puts back what the installing user's record held before the install.
+default_back() {
+  [[ $DEFAULT_DONE != back ]] || record_set "$DEFAULT_USER" "$1" || DEFAULT_DONE=no
+  [[ $DEFAULT_DONE != no ]] || say "$MSG_UNINSTALL_NO_DEFAULT" "$DEFAULT_USER"
+}
+
+# Tells what was done.
+summary() {
+  local ext entry placed=()
+  for ext in "$LOOK/share/$EXT_DIR"/*/; do placed+=("$(basename "$ext")"); done
+  title "$MSG_RESULT"
+  say "$MSG_DONE" "$VERSION"
+  row "$MSG_R_RELEASE" "$(fmt "$MSG_R_RELEASE_IS" "$RELEASE" "$SERIES" "$SHELL_MAJOR")"
+  row "$MSG_S_EXT" "${placed[*]}"
+  ((${#LEFT[@]} == 0)) || say "$MSG_SUM_LEFT"
+  for entry in "${LEFT[@]}"; do say '%s' "$ITEM_INDENT$entry"; done
+  row "$MSG_R_FETCHED" "${#FETCH[@]}"
+  row "$MSG_R_UPDATED" "${UPDATED[*]:-$ST_NONE}"
+  row "$MSG_R_REPAIRED" "$REPAIRED"
+  row "$MSG_R_DEB" "${NEW_DEBS[*]:-$ST_NONE}"
+  [[ -z $ENDED ]] || say "$MSG_PLAN_ENDED" "$ENDED"
+  say "$MSG_SUM_MORE"
+  say "$MSG_SUM_LOGIN" "$SESSION_LABEL"
+  [[ $DEFAULT_DONE != yes ]] || say "$MSG_SUM_DEFAULT" "$SESSION_LABEL" "$DEFAULT_USER"
+  [[ $DEFAULT_DONE != no ]] || say "$MSG_SUM_NO_DEFAULT" "$DEFAULT_USER"
+  [[ -z $RESET_USER ]] || say "$MSG_RESET_DONE"
+  ((CHANGED)) || say "$MSG_SUM_SAME"
+}
+
+# Installs, repairs and updates in seven steps; a first install shows the note and warning first.
+cmd_install() {
+  local command=$MSG_CMD_INSTALL
+  recover
+  [[ ! -d $LOOK ]] || command=$MSG_CMD_UPDATE
+  [[ -z $RESET_USER ]] || command=$MSG_CMD_RESET
+  banner "$command"
+  system_info
+  [[ -d $LOOK ]] || say '\n%s' "$MSG_DISCLAIMER"
+  step 1
+  check_system
+  check_self
+  make_own "$CACHE"
+  offer_newer
+  step 2
+  fetch_tools
+  row "$MSG_L_TOOLS" "$(read_status)"
+  private_apt
+  choose_release
+  if ((KEPT)); then
+    reset_consent
+    clear_settings
+    return 0
+  fi
+  row "$MSG_L_LISTS" "$(read_status)"
+  tell_release
+  plan_packages
+  plan_fetch
+  plan_debs
+  step 3
+  look_state
+  step 4
+  offer_terminal
+  simulate_debs
+  consent
+  step 5
+  fetch_packages
+  unpack_packages
+  step 6
+  work "$MSG_B_FILES" "$ST_DONE" build_look
+  work "$MSG_B_ENTRY" "$ST_DONE" find_session make_entry
+  work "$MSG_B_FONTS" "$ST_DONE" make_fonts
+  work "$MSG_B_LOGO" "$ST_DONE" swap_logo
+  doing "$MSG_B_EXT"
+  verify_extensions
+  did "$(fmt "$MSG_B_EXT_N" "$(count_dirs "$STAGE/share/$EXT_DIR")" "${#EXTENSIONS[@]}")"
+  work "$MSG_B_SCHEMAS" "$ST_DONE" place_schemas
+  work "$MSG_B_MODE" "$ST_DONE" make_mode make_variants
+  work "$MSG_B_WALL" "$ST_DONE" make_wallpaper_lists
+  work "$MSG_B_COMPILE" "$ST_DONE" compile_all write_state
+  work "$MSG_B_VERIFY" "$ST_VERIFIED" verify_look
+  step 7
+  install_debs
+  activate
+  set_default
+  clear_settings
+  summary
+}
+
+# Ends a run that built the look: the restart when something changed, then the status of a declined update.
+finish() {
+  ((CHANGED == 0)) || restart
+  ((DECLINED == 0)) || exit 3
+}
+
+# Prints the calling user's name, home folder and number.
+calling_user() {
+  [[ -n ${SUDO_USER:-} && $SUDO_USER != root ]] || return 1
+  getent passwd "$SUDO_USER" | awk -F: '{print $1, $6, $3}'
+}
+
+# Runs dconf on the Ubuntu session's database as the calling user, in that user's runtime folder.
+user_dconf() {
+  local user=$1 uid=$2
+  shift 2
+  runuser -u "$user" -- env DCONF_PROFILE="$LOOK/dconf/own" \
+    XDG_RUNTIME_DIR="$RUN_USER/$uid" \
+    DBUS_SESSION_BUS_ADDRESS="unix:path=$RUN_USER/$uid/bus" dconf "$@"
+}
+
+# Returns the look to its first state for the calling user: the steps of an update, then the settings cleared.
+cmd_reset() {
+  read -r RESET_USER RESET_HOME RESET_UID < <(calling_user) || die "$MSG_RESET_NO_USER"
+  [[ -d $LOOK ]] || { say "$MSG_RESET_NONE"; exit 0; }
+  cmd_install
+}
+
+# Removes everything the script installed, in the same seven steps.
+cmd_uninstall() {
+  local written=() debs=() foreign=() present=() path dir done=$MSG_UNINSTALL_LEFT user="" home="" uid="" before=""
+  read -r user home uid < <(calling_user) || true
+  recover
+  banner "$MSG_CMD_UNINSTALL"
+  system_info
+  step 1
+  if is_own "$LOOK"; then
+    row "$MSG_S_LOOK" "$ST_FOUND"
+    CHANGED=1
+    done=$MSG_UNINSTALL_DONE
+    before=$(state_get default_before)
+    default_plan
+    mapfile -t written < <(tac "$LOOK/manifest" 2>/dev/null)
+    mapfile -t debs < <(sed -n 's/^deb=//p' "$LOOK/state" 2>/dev/null | sort -u)
+  elif own_copy; then
+    row "$MSG_S_LOOK" "$ST_PARTLY"
+    written=("$SELF")
+  else
+    row "$MSG_S_LOOK" "$ST_ABSENT"
+  fi
+  step 2
+  if [[ -n $(state_get series) ]]; then
+    say "$MSG_RELEASE_INSTALLED" "$(state_get release)" "$(state_get series)" "$(state_get shell_major)"
+  else
+    say "$MSG_NOTHING"
+  fi
+  step 3
+  for path in "${written[@]}" "$LOG"; do
+    [[ $path == */ || ! -e $path && ! -L $path ]] || present+=("$path")
+  done
+  for dir in "$LOOK" "$STAGE" "$OLD" "$CACHE"; do
+    if is_own "$dir"; then
+      present+=("$dir")
+    elif [[ -e $dir ]]; then
+      foreign+=("$dir")
+    fi
+  done
+  row "$MSG_S_OWN" "$(fmt "$MSG_S_COUNT" "${#present[@]}")"
+  for path in "${present[@]}"; do item "$path" "$ST_PRESENT"; done
+  sort_debs "${debs[@]}"
+  row "$MSG_S_DEBS" "$(fmt "$MSG_S_COUNT" "${#GO[@]}")"
+  for path in "${GO[@]}"; do item "$path" "$ST_INSTALLED"; done
+  [[ -z $home || ! -e $home/$USER_DB_DIR/$NAME ]] || row "$(fmt "$MSG_S_DB" "$user")" "$ST_PRESENT"
+  step 4
+  say "$MSG_UNINSTALL_PLAN"
+  ((${#foreign[@]} == 0)) || say "$MSG_UNINSTALL_FOREIGN" "${foreign[*]}"
+  ((${#GO[@]} == 0)) || say "$MSG_UNINSTALL_PKGS" "${GO[*]}"
+  ((${#STAY[@]} == 0)) || say "$MSG_UNINSTALL_KEPT" "${STAY[*]}"
+  # shellcheck disable=SC2059
+  [[ -z $user ]] || printf "$MSG_UNINSTALL_DB\n" "$user"
+  [[ $DEFAULT_DONE != back ]] || say "$MSG_UNINSTALL_DEFAULT" "$DEFAULT_USER"
+  need_consent "$MSG_Q_UNINSTALL"
+  step 5
+  say "$MSG_NOTHING"
+  step 6
+  say "$MSG_NOTHING"
+  step 7
+  for path in "${written[@]}"; do
+    if [[ $path == */ ]]; then
+      rmdir "$path" 2>/dev/null || true
+    elif [[ -e $path || -L $path ]]; then
+      rm -rf "$path"
+      item "$path" "$ST_REMOVED"
+    fi
+  done
+  default_back "$before"
+  STAY=()
+  remove_debs
+  for path in "${GO[@]}"; do
+    if ((${#STAY[@]})); then item "$path" "$ST_KEPT"; else item "$path" "$ST_REMOVED"; fi
+  done
+  if [[ -n $home && -e $home/$USER_DB_DIR/$NAME ]]; then
+    rm -f "$home/$USER_DB_DIR/$NAME"
+    row "$(fmt "$MSG_S_DB" "$user")" "$ST_REMOVED"
+  fi
+  for dir in "$LOOK" "$STAGE" "$OLD" "$CACHE"; do
+    ! is_own "$dir" || item "$dir" "$ST_REMOVED"
+    remove_own "$dir"
+  done
+  item "$LOG" "$ST_REMOVED"
+  rm -f "$LOG" "$LOCK"
+  LOG=/dev/null
+  title "$MSG_RESULT"
+  say '%s' "$done"
+  ((CHANGED == 0)) || restart
+}
+
+# Shows usage, the steps of every command, this system and the note and warning; nothing is written.
+cmd_help() {
+  local n
+  LOG=/dev/null
+  banner "$MSG_CMD_HELP"
+  say '\n%s' "$MSG_USAGE"
+  title "$MSG_HELP_STEPS"
+  for n in "${!MSG_STEPS[@]}"; do say "$MSG_STEP" "$((n + 1))" "${MSG_STEPS[n]}"; done
+  say '%s' "$MSG_HELP_AFTER"
+  system_info
+  say '\n%s' "$MSG_DISCLAIMER"
+}
+
+# ----------------------------------------------------------------- 14. Main
+
+# Reads the command and calls it; each call stands alone, so that strict mode holds inside it.
+main() {
+  if (($# > 1)); then
+    printf '%s\n' "$MSG_USAGE" >&2
+    exit 2
+  fi
+  case ${1:-} in
+    "" | --update)
+      begin "${1:-}"
+      cmd_install
+      finish
+      ;;
+    --reset)
+      begin "$1"
+      cmd_reset
+      finish
+      ;;
+    --uninstall)
+      begin "$1"
+      cmd_uninstall
+      ;;
+    --help) cmd_help ;;
+    *) printf '%s\n' "$MSG_USAGE" >&2 && exit 2 ;;
+  esac
+}
+
+[[ ${BASH_SOURCE[0]} != "$0" ]] || main "$@"
