@@ -212,8 +212,8 @@ differences listed in sections 8, 9, 11 and 12.
 | Feature                                                          | Kind | What comes                                                                                                                                                                                                                                     | What does not                                                                                                                                                                                                                 |
 |------------------------------------------------------------------|------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Icons drawn by the desktop itself (top bar, quick settings)      | UI   | GNOME's                                                                                                                                                                                                                                        | Yaru's own set: Debian's GNOME Shell does not know the setting that names it                                                                                                                                                  |
-| Dark style                                                       | UI   | the desktop's own parts (menus, calendar, notifications) and GTK 4 applications; the top bar and the dock are dark in both styles                                                                                                              | GTK 3 applications do not switch to Yaru's dark variant                                                                                                                                                                       |
-| Changing the accent colour                                       | UI   | the desktop and GTK 4 applications follow the chosen colour                                                                                                                                                                                    | GTK 3 applications and icons stay orange. Ubuntu's brown accent is not offered                                                                                                                                                |
+| Dark style                                                       | UI   | the desktop's own parts (menus, calendar, notifications) and GTK 4 applications; the top bar and the dock are dark in both styles                                                                                                              | GTK 3 applications do not switch to Yaru's dark variant; by hand: section 19                                                                                                                                                                       |
+| Changing the accent colour                                       | UI   | the desktop and GTK 4 applications follow the chosen colour                                                                                                                                                                                    | GTK 3 applications, icons (the folders) and the selection rectangle on the desktop stay orange. Ubuntu's brown accent is not offered; by hand: section 19                                                                                          |
 | Shades of the accent colours                                     | UI   | GNOME's shades                                                                                                                                                                                                                                 | Yaru's own shades, which are close to GNOME's. Ubuntu's orange is slightly darker and redder                                                                                                                                  |
 | Keyboard shortcut that opens the terminal (Ctrl+Alt+T)           | UX   | Ubuntu's keys open the terminal                                                                                                                                                                                                                | in Settings the shortcut is listed among the custom shortcuts, where it can be changed or removed. It opens Ubuntu's default terminal when Debian has it installed, otherwise Debian's default terminal                       |
 | Pinned applications in the dock                                  | UX   | those that Debian has installed under the same name, in Ubuntu's order: on a default installation the file manager, the word processor and the help viewer                                                                                     | snap applications, among them the web browser, the mail program and the application store; Ubuntu's installer                                                                                                                 |
@@ -551,6 +551,46 @@ gsettings set org.gnome.desktop.wm.keybindings switch-windows-backward <b>"[]"</
 gsettings set org.gnome.desktop.wm.keybindings switch-applications <b>"['&lt;Super&gt;Tab', '&lt;Alt&gt;Tab']"</b>
 gsettings set org.gnome.desktop.wm.keybindings switch-applications-backward <b>"['&lt;Shift&gt;&lt;Super&gt;Tab', '&lt;Shift&gt;&lt;Alt&gt;Tab']"</b>
 </pre>
+
+### Style and accent colour in GTK 3 applications and icons
+
+Settings changes the style and the accent colour of the desktop and of
+GTK 4 applications. GTK 3 applications, the icons (the folders) and the
+selection rectangle on the desktop take theirs from the theme and from
+the icon set. In Ubuntu the Settings program changes these two
+together with the style and the colour; here they stay as they are
+(section 8), and two commands change them by hand.
+
+The name is the same in both commands: `Yaru`, then the colour's part,
+then `-dark` for the dark style.
+
+| Accent colour in Settings | Light style          | Dark style                |
+|---------------------------|----------------------|---------------------------|
+| orange                    | `Yaru`               | `Yaru-dark`               |
+| blue                      | `Yaru-blue`          | `Yaru-blue-dark`          |
+| teal                      | `Yaru-prussiangreen` | `Yaru-prussiangreen-dark` |
+| green                     | `Yaru-olive`         | `Yaru-olive-dark`         |
+| yellow                    | `Yaru-yellow`        | `Yaru-yellow-dark`        |
+| red                       | `Yaru-red`           | `Yaru-red-dark`           |
+| pink                      | `Yaru-magenta`       | `Yaru-magenta-dark`       |
+| purple                    | `Yaru-purple`        | `Yaru-purple-dark`        |
+| slate                     | `Yaru-sage`          | `Yaru-sage-dark`          |
+
+<pre>
+# theme of GTK 3 applications, and the selection rectangle on the desktop
+gsettings set org.gnome.desktop.interface gtk-theme <b>Yaru-blue-dark</b>
+
+# icons: the colour of the folders
+gsettings set org.gnome.desktop.interface icon-theme <b>Yaru-blue-dark</b>
+</pre>
+
+- The two do not follow a later change in Settings: after another
+  style or colour is chosen there, run the commands again with the new
+  name.
+- If something keeps the old colour, close and open the application,
+  or log out and in.
+- The names are those of the Ubuntu release in use. They are the
+  folders listed by `ls /usr/local/share/ulook/share/themes`.
 
 ### The extensions' own settings windows
 

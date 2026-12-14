@@ -1,4 +1,4 @@
-# ulook 1.0.1 — 4. Decisions
+# ulook 1.0.2 — 4. Decisions
 
 Index: [README.md](README.md).
 
@@ -8,7 +8,7 @@ they are kept because the other documents refer to them. How a decision
 is carried out is described in [05-structure.md](05-structure.md) and
 [06-algorithm.md](06-algorithm.md).
 
-All decisions are made (D1 to D87). None is open. D27 was replaced by
+All decisions are made (D1 to D88). None is open. D27 was replaced by
 D76 and is no longer listed.
 
 ## 4.1 Decisions
@@ -136,6 +136,7 @@ D76 and is no longer listed.
 | D54 | The copyright line of the licence names the project's contributors as a group, not a person | – |
 | D53 | The project stayed on the local machine, without version control, until it was verified. It was published last, on 2026-12-12, as version 1.0, with a new history | – |
 | D87 | Version 1.0.1, of 2026-12-14, adds D85 and D86 to version 1.0. It is published as a commit of its own on top of version 1.0, with its own tag and release | – |
+| D88 | Version 1.0.2, of 2026-12-15, changes documents only: the README gives the commands that set the theme and the icon set by hand after the chosen style and accent colour, and a watcher that would do this by itself is refused (11-exceptions 11.7). The script is the one of version 1.0.1 with the new number | – |
 | D55 | The repository is public. Its address is <https://github.com/b1ack0p/ulook> and stands in the script's tables. (First decided as an account named after the project; changed at publication) | – |
 | D56 | The project and its command are named `ulook` | – |
 

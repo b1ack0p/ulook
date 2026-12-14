@@ -1,4 +1,4 @@
-# ulook 1.0.1 — 11. Exceptions
+# ulook 1.0.2 — 11. Exceptions
 
 Index: [README.md](README.md). State: Decided (D80).
 
@@ -75,5 +75,6 @@ part.
 | Case | Reason |
 |---|---|
 | An extension of the project's own that switches GTK 3 applications to Yaru's dark variant | code to maintain for every GNOME version (rules 4 and 5); the gain is small on a default installation |
+| A watcher of the project's own, started with the session, that sets the GTK 3 theme and the icon set after the chosen style and accent colour, with the names read from Ubuntu's files | it imitates a behaviour of Ubuntu's changed Settings and Shell: against rule 3, points 6 to 8. Owner's decision of 2026-12-15; the part stays missing and named |
 | Ubuntu's font order for single languages and its sub-pixel smoothing, by reading the look's font configuration in one order with Debian's | the session would hold its own copy of the list of Debian's font files and no longer follow Debian (D76); a trial without that gave wrong fonts for two languages (07-verification, finding 59) |
-| The sound at the login screen | it would be heard in Debian's own session and on the login screen as well (rule 1; D26) |
+| The sound at the login screen | Ubuntu plays it at the login screen, before a session is chosen, through a program package; the login screen is one for both sessions and is not touched (rule 1; D26). The sound after login is switched off in Ubuntu's own package, so playing it in the Ubuntu session would add a behaviour Ubuntu does not have (rule 3) |

@@ -1,4 +1,4 @@
-# ulook 1.0.1 — 6. Algorithm
+# ulook 1.0.2 — 6. Algorithm
 
 Index: [README.md](README.md). State: decided; the checks of
 [07-verification.md](07-verification.md) have passed. This document describes what

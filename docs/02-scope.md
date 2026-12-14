@@ -1,4 +1,4 @@
-# ulook 1.0.1 — 2. Scope
+# ulook 1.0.2 — 2. Scope
 
 Index: [README.md](README.md).
 
@@ -80,7 +80,7 @@ Rule 6 keeps these apart from 2.5. The full list with reasons is in
 |---|---|
 | Ubuntu's style of the login screen | lives in Ubuntu's patched programs |
 | Ubuntu's pages in Settings | lives in Ubuntu's patched Settings |
-| Dark style and accent colour applied to GTK 3 applications and icons | lives in Ubuntu's patched Shell; the desktop's own parts do follow the dark style (D79) |
+| Dark style and accent colour applied to GTK 3 applications and icons | lives in Ubuntu's patched Settings, Shell and interface library, which write the theme and icon set after the chosen style and colour; the desktop's own parts do follow the dark style (D79) |
 
 ## 2.8 Supported machines and systems
 
