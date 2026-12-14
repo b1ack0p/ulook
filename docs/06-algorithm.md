@@ -1,4 +1,4 @@
-# ulook 1.0 — 6. Algorithm
+# ulook 1.0.1 — 6. Algorithm
 
 Index: [README.md](README.md). State: decided; the checks of
 [07-verification.md](07-verification.md) have passed. This document describes what
@@ -161,9 +161,13 @@ After the repair and update, for the user who runs the command:
 
 | # | Step |
 |---|---|
-| 1 | The settings database of the Ubuntu session is emptied through the settings service, so that it also takes effect in a running session. Every value shows Ubuntu's default again: wallpaper, theme, the four extensions and their settings included |
+| 1 | The session's settings database is read. Every value in it is to be cleared, except those below the software centre's folder (D85). They are shown with the question (6.14) |
+| 2 | Each of them is reset through the settings service, so that it also takes effect in a running session. Every value shows Ubuntu's default again: wallpaper, theme, the four extensions and their settings included |
+| 3 | Without a running settings service of that user, or when it refuses: the database is written anew with the software centre's folder alone, as the user, and put in place of the old one in one move |
 
-No file of the user's is touched. Debian's settings are not read or
+The software centre's folder holds the record of the updates it has
+told about; it stays, so that old updates are not announced again. No
+file of the user's is touched. Debian's settings are not read or
 written (D68).
 
 ### 6.5.3 Rules common to the commands
@@ -316,7 +320,7 @@ sources, keys, lists, state and cache, all below `/var/cache/ulook/`.
 
 | Never | Rule |
 |---|---|
-| writes to `/usr` outside `/usr/local`, or to `/etc` | 1 |
+| writes to `/usr` outside `/usr/local`, or to `/etc`, except the AppArmor rule files of D86 | 1 |
 | edits, replaces or removes a file of Debian's | 1 |
 | adds an apt source or registers a package in dpkg | 1 |
 | runs a script taken from an Ubuntu package | 1 |
@@ -369,7 +373,7 @@ Fixed by D45 to D47, D58 and D65.
 | `--update`, newer Ubuntu packages or missing Debian packages | each package with installed and new version; download size; Debian packages to install | Apply these updates? | the installed look stays; the repair from the cache is still done |
 | `--update`, newer script | installed and new version; link to the project's repository | Download and install it? | the installed script stays |
 | Any command, when a needed Debian package cannot be found (D58) | the package; that the lists are refreshed from Debian's own sources and that nothing is upgraded | Refresh Debian's package lists? | the run ends; nothing has changed |
-| `--reset` (D47) | the settings of the Ubuntu session to be cleared, with their present values; that Ubuntu's defaults come back; that Debian's settings and every file stay as they are (D68) | Clear these settings? | nothing has changed |
+| `--reset` (D47) | the settings of the Ubuntu session to be cleared, with their present values, or that there are none; that Ubuntu's defaults come back; that the software centre's records (D85), Debian's settings and every file stay as they are (D68) | Clear these settings? | nothing has changed |
 | `--uninstall` (D47) | every path to be removed; the Debian packages to be removed and those that stay; that the settings of the Ubuntu session are deleted and Debian's stay as they are (D61, D68); the user whose default session is put back (D62) | Remove the look? | nothing has changed |
 
 | Rule | Behaviour |
@@ -398,7 +402,7 @@ label and status.
 | 3 | State of the installed look | not installed | when and from which release it was installed; download cache; packages from Debian; paths outside the look's folder; extensions placed; each missing, damaged or out-of-date item by name | the same | every path, package and settings database that is there |
 | 4 | What will be done | packages to download with version, their size; Debian packages to install; where the look is written; the default session; the question | what is downloaded and installed, or that nothing is; the question when there is something | the same; then the settings to be cleared and the question | what is removed and what stays; the question |
 | 5 | Downloading and verifying | each downloaded package with version and size; the packages taken from the cache | the same | the same | nothing to do |
-| 6 | Building the look | Ubuntu's files, session entry, fonts, Debian's logo, extensions, settings lists, Shell mode and style sheets, wallpaper lists, compiled settings, the checks of 6.8 | the same | the same | nothing to do |
+| 6 | Building the look | Ubuntu's files, session entry, fonts, Debian's logo, extensions, settings lists, Shell mode and style sheets, wallpaper lists, compiled settings, AppArmor rules (D86), the checks of 6.8 | the same | the same | nothing to do |
 | 7 | Applying | packages from Debian; the look switched in; the paths outside it written | the comparison of 6.5.1 first; then the same | the same; then the settings cleared | each path and package removed or kept |
 | – | Result | 6.4 step 12, with the numbers of downloaded, updated and repaired items | the same | the same | that the look was removed |
 

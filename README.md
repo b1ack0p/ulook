@@ -573,6 +573,9 @@ touchpad, sound) is changed in Settings, as on Debian.
 - Then it empties the settings of the Ubuntu session for the user who
   runs the command. Every value shows Ubuntu's default again: wallpaper,
   theme, dock, the four extensions and their settings.
+- One part stays: the records of the software centre (GNOME Software).
+  They belong to the system, not to the look; without them the software
+  centre would announce old updates again.
 - The values to be cleared are shown before the question.
 - No file is touched. Debian's own settings are not read or written.
 
@@ -580,6 +583,7 @@ touchpad, sound) is changed in Settings, as on Debian.
 |--------------------------------------|-----------------------------|---------------|
 | The look                             | stays, repaired and updated | removed       |
 | Settings of the Ubuntu session       | emptied                     | deleted       |
+| Records of the software centre       | stay                        | deleted       |
 | Debian packages the script installed | stay                        | removed       |
 
 ## 21. Uninstall
@@ -616,11 +620,14 @@ session by itself.
 | `.config/dconf/ulook` in a user's home folder                          | the settings of the Ubuntu session. It is created by the system's settings service at the first login to the Ubuntu session, beside Debian's own settings |
 | The login screen's record of the last session of the user who installs | set to "Ubuntu" by the first install, through the system's accounts service; put back by uninstall. No file is written by the script for it               |
 
-Nothing is written to `/usr` outside `/usr/local`, or to `/etc`.
+Nothing is written to `/usr` outside `/usr/local`. In `/etc` the script
+writes only its AppArmor rule files (section 24), and only where
+AppArmor is installed: `/etc/apparmor.d/abstractions/<part>.d/ulook`.
 
 ## 23. What the script never does
 
-- It never writes to `/usr` outside `/usr/local`, or to `/etc`.
+- It never writes to `/usr` outside `/usr/local`, or to `/etc`, with
+  one exception: its AppArmor rule files (section 24).
 - It never edits, replaces or removes a file of Debian's.
 - It never adds a package source or registers an Ubuntu package in
   Debian's package system.
@@ -656,8 +663,10 @@ the Ubuntu session; Debian's own session never sees it.
 | A part that Ubuntu's files cannot supply is missing, and nothing is put in its place | Debian's logo stands where the look's icons carry Ubuntu's logo: on the dock's applications button and in the icons named after the distributor                                                                                                                                                             | the system is Debian                                                                 |
 | The script names no release of Debian or Ubuntu                                      | It holds one number: that of the oldest supported Debian release                                                                                                                                                                                                                                            | it must refuse an older Debian                                                       |
 | The script follows Ubuntu's files and assumes nothing about them                     | The four extensions are taken by name                                                                                                                                                                                                                                                                       | a later Ubuntu release may add extensions for snap or for Canonical's services       |
+| The same                                                                             | `--reset` keeps the settings folder of the software centre, by name (section 20)                                                                                                                                                                                                                            | Emptied, the software centre announces old updates again                             |
 | Every question has the default answer "no" (section 16)                              | The countdown before the restart is not such a question: when the 60 seconds are over, the machine restarts. Ctrl-C cancels it                                                                                                                                                                              | the changes take effect only after a restart                                         |
 | The script never changes what the login screen remembers for a user (section 23)     | The first install makes "Ubuntu" the default session of the user who installs; uninstall puts back what was there                                                                                                                                                                                           | the look should be in use after the installation without a further step              |
+| Nothing is written to `/etc` (section 23)                                            | AppArmor rule files: programs that Debian confines with AppArmor may otherwise not read the look's folder and are drawn without the theme. The rules add read access for all such programs, name none, and are removed by uninstall                                                                         | AppArmor reads rules from `/etc` only                                                |
 
 Where the look differs from a real Ubuntu on purpose, without a rule
 being set aside, is listed in sections 8, 9, 11 and 12. The full list,

@@ -1,4 +1,4 @@
-# ulook 1.0 — 7. Verification
+# ulook 1.0.1 — 7. Verification
 
 Index: [README.md](README.md).
 
@@ -95,6 +95,8 @@ and what was seen is in the project's record of the runs (7.7).
 | C39 | Terminal shortcut (D81). After an install or `--update` the look's defaults hold one entry in the list of user shortcuts, with Ubuntu's keys and name and the command of the terminal. In the Ubuntu session the keys open the terminal. Debian's session has no such entry | D81 | Passed |
 | C40 | Output (D83). Install, repeated install, `--update`, `--reset` and `--uninstall` show the command, this system, the same seven headings in the same order and a result; a step with nothing to do says so; every value of "This system" is the one the machine has; a first install shows the note and warning before the first step and no other run does. `--help` shows usage, the seven headings, this system and the note, without administrator rights and without writing | D83 | Passed on the three releases |
 | C41 | Diagnosis (D84). With a file of the look deleted, one changed, one added, the session entry deleted, one package of the download cache deleted and one damaged: the next run names each of the six before and after the question, downloads the two packages again, shows four differences as put right and counts them in the result. The run after it finds nothing, changes nothing and does not restart. After a new script alone, only the script copy is named | D84 | Passed on the three releases |
+| C42 | Reset (D85). With values in the Ubuntu session's database of the calling user, the software centre's time stamps among them: `--reset` shows and clears every value except those of the software centre's folder, which stay whole; with the user's settings service running and without it; Debian's own database and the log hold nothing of it | D85, 6.5.2 | Passed on the three releases |
+| C43 | AppArmor (D86). After install the rule files stand in the additions folders and a program confined by a profile that uses the shared rules reads a file of the look, which it could not before; with AppArmor absent nothing is written; a damaged or deleted rule file is named and written again; after `--uninstall` the files and the folders the script made are gone and the read is refused again; Debian's own AppArmor files are unchanged | D86 | Passed on the three releases |
 
 ## 7.3 Where the checks run
 
@@ -128,7 +130,7 @@ the README are taken at level 2 (D52).
 
 | Level | State |
 |---|---|
-| 1 | passed: 152 tests, syntax check and static analysis |
+| 1 | passed: 164 tests, syntax check and static analysis |
 | 2 | passed on Debian 13, the next release and sid, except C18. With the final script: the cycle of uninstall, install, `--update`, damage, repair, repeated run, `--reset`, uninstall and install ends with 0 at every step, and files, packages, package sources, Debian's settings database and the home folder are identical before the install and after the uninstall |
 | Comparison with real Ubuntu 25.04 and 26.10 | the files of the extensions, themes, fonts and wallpapers are identical, except the icons that carry Debian's logo (D73) and the Shell's two style sheets of D79, which Debian has besides; the generic font names give the same fonts; of about 1350 settings values that both systems have, 13 differ, each explained (record, seventh run). Repeated with the published script against the kept records of the two Ubuntu installations (record, twenty-fourth run) |
 | 3 | one real machine, Debian 13: install, `--update` three times, daily use in the Ubuntu session, `--reset`, `--uninstall`. The Ubuntu session started by itself and the read-only checks passed. After `--reset` the session was at its first state. After `--uninstall` Debian's own session started by itself with its look and settings as before; its settings database was unchanged, by checksum, through all of it; nothing of the look is left outside the user's home folder |

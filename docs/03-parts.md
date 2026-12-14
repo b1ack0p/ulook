@@ -1,4 +1,4 @@
-# ulook 1.0 — 3. Parts
+# ulook 1.0.1 — 3. Parts
 
 Index: [README.md](README.md).
 

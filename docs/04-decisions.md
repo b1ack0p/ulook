@@ -1,4 +1,4 @@
-# ulook 1.0 — 4. Decisions
+# ulook 1.0.1 — 4. Decisions
 
 Index: [README.md](README.md).
 
@@ -8,7 +8,7 @@ they are kept because the other documents refer to them. How a decision
 is carried out is described in [05-structure.md](05-structure.md) and
 [06-algorithm.md](06-algorithm.md).
 
-All decisions are made (D1 to D84). None is open. D27 was replaced by
+All decisions are made (D1 to D87). None is open. D27 was replaced by
 D76 and is no longer listed.
 
 ## 4.1 Decisions
@@ -47,6 +47,7 @@ D76 and is no longer listed.
 | D72 | Newer release: Ubuntu's terminal palette, whose name is read from the defaults file of Ubuntu's terminal package, is the value of a first profile that the look's defaults name as the terminal's default. Profiles added later do not get it. No file of Debian's is copied (05-structure 5.6) | 3 |
 | D75 | Older release: the terminal's background and text colour are read from the rule that Ubuntu's theme holds for the terminal and given to the default profile of Debian's terminal. The script holds no colour. When the rule or the terminal is not found, nothing is written (05-structure 5.6) | 3 |
 | D81 | The keyboard shortcut that opens the terminal comes as an exception to rule 3.6. Keys and name are read from Ubuntu's settings list of the settings daemon and written as one default entry in the list of user shortcuts of Debian's daemon. The command is that of Ubuntu's default terminal when Debian has it, otherwise that of Debian's default terminal. The shortcut exists in the Ubuntu session only (05-structure 5.6) | 3 |
+| D86 | Programs that Debian confines with AppArmor may read the look. Debian's profiles allow themes, icons, fonts and settings only in the standard folders, so a confined program in the Ubuntu session could not read the look's folder and was drawn without a theme (first seen: a browser's bars were transparent). The script writes one small rule file into the additions folder of each of AppArmor's shared rule files for desktop programs (themes, fonts, desktop data, settings); the rules give read access to the look's folder and access to the Ubuntu session's settings database, as Debian's own rules give for Debian's. The permission is general: no program or profile is named, and every profile that uses the shared rules gets it. AppArmor's own tool checks the rules before they are placed; without AppArmor nothing is written. `--uninstall` removes them and has AppArmor read its profiles anew, past its cache. Exception to the statement that nothing is written to `/etc` (11-exceptions 11.4) | 1 |
 | D73 | Debian's logo stands where the look's icons carry Ubuntu's (D8): the dock's applications button and the icons that Yaru names after the distributor. The files are those of Debian's own `desktop-base`; when they are absent, Ubuntu's icons stay. These are the only files of the look that are not Ubuntu's | 3 |
 | D79 | The dark and the high-contrast style of the desktop's own parts come as in Ubuntu. The script takes the variants of the Shell style sheet out of Ubuntu's theme resource, which Debian's Shell cannot load, and places them, unchanged, beside the style sheet, where Debian's Shell finds them (F6, F29; 05-structure 5.5) | the variants are not placed; the desktop's menus stay light in the dark style, and the README names it |
 
@@ -85,7 +86,8 @@ D76 and is no longer listed.
 |---|---|---|
 | D14 | Commands: install, `--update`, `--reset`, `--uninstall`, `--help`. No options. What each does is fixed in 4.2 | 1, 5 |
 | D34 | Install, `--update` and `--reset` repair: the look is rebuilt from verified packages on every run. The script does not repair Debian's own packages | 1, 5 |
-| D18 | No command touches the user's files. Of the user's settings only those of the Ubuntu session are touched (D68), and only by `--reset` and `--uninstall` | 1, 5 |
+| D18 | No command touches the user's files. Of the user's settings only those of the Ubuntu session are touched (D68), and only by `--reset` (everything but the software centre's records, D85) and `--uninstall` | 1, 5 |
+| D85 | `--reset` clears every setting of the Ubuntu session except the software centre's (GNOME Software's) folder. That folder is not UI or UX but the system's: it holds the record of the updates the software centre has already told about, and a reset that cleared it made old updates be announced again. The folder is named in the script; exception to rule 4.4 (11-exceptions) | 1, 5 |
 | D59 | `--uninstall` removes everything the script installed. It touches neither the user's files nor anything the user installed | 1 |
 | D61 | After `--uninstall` the machine is back at Debian's default settings and look. Debian's settings were never changed (D68), so nothing has to be set back | 1 |
 | D39 | Ubuntu's files are brought up to date by hand, with `--update`. Version 1.0 has no hook and no timer | 1, 5 |
@@ -133,6 +135,7 @@ D76 and is no longer listed.
 | D50 | Licence: MIT. Ubuntu's files are not distributed by the project and keep their own licences | – |
 | D54 | The copyright line of the licence names the project's contributors as a group, not a person | – |
 | D53 | The project stayed on the local machine, without version control, until it was verified. It was published last, on 2026-12-12, as version 1.0, with a new history | – |
+| D87 | Version 1.0.1, of 2026-12-14, adds D85 and D86 to version 1.0. It is published as a commit of its own on top of version 1.0, with its own tag and release | – |
 | D55 | The repository is public. Its address is <https://github.com/b1ack0p/ulook> and stands in the script's tables. (First decided as an account named after the project; changed at publication) | – |
 | D56 | The project and its command are named `ulook` | – |
 
@@ -145,7 +148,7 @@ Fixed by D14.
 | install (first run) | – | – | the look is installed | not touched |
 | install (repeated) | yes | yes | the same as `--update` | not touched |
 | `--update` | yes | yes | the look is whole and current | not touched |
-| `--reset` | yes | yes | the look as it was when first installed: every change made to what the script installed, the wallpaper included, is undone | not touched |
+| `--reset` | yes | yes | the look as it was when first installed: every change made to what the script installed, the wallpaper included, is undone; the software centre's records stay (D85) | not touched |
 | `--uninstall` | – | – | everything the script installed is removed; Debian's default settings and look are back | not touched |
 | `--help` | – | – | usage is shown | not touched |
 

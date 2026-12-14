@@ -28,7 +28,7 @@ call() {
     source "$SCRIPT"
     LOOK=$T/look STAGE=$T/look.new OLD=$T/look.old CACHE=$T/cache LOG=$T/log
     SYS_SHARE=$T/sys DATA_DIRS=$T/local:$T/sys SYS_SHELL_DIR=$T/sys/gnome-shell
-    OS_RELEASE=$T/os-release
+    OS_RELEASE=$T/os-release APPARMOR_DIR=$T/apparmor
     "$@"
   )
 }
@@ -647,6 +647,76 @@ check "release: without Ubuntu's archive the installed release and the earlier l
 rm -f "$T/look/state"
 check "release: without Ubuntu's archive and without a look the run ends" \
   "$(run "$NONET; choose_release" >/dev/null 2>&1; echo $?)" 1
+
+# ------------------------------------------------------------------ reset
+
+# A database with settings of the session and with records in the kept folder.
+R=$T/reset
+mkdir -p "$R/look/dconf" "$R/src" "$R/.config/dconf"
+printf 'user-db:ulook\n' >"$R/look/dconf/own"
+cat >"$R/src/db" <<'DB'
+[org/sample/desk]
+theme='two'
+scheme='dark'
+
+[org/sample/dock/deep]
+more=1
+
+[org/sample/store]
+first-run=true
+stamp=int64 7
+
+[org/sample/store/deep]
+told=['a', 'b']
+
+[org/sample/storeroom]
+shelf=2
+DB
+# shellcheck disable=SC2016
+RESET='LOOK=$T/reset/look RESET_USER=u RESET_UID=0 RESET_HOME=$T/reset RUN_USER=$T/none KEPT_SETTINGS=/org/sample/store/
+  runuser() { shift 3; "$@"; }
+  user_dconf() { shift 2; DCONF_PROFILE=$LOOK/dconf/own XDG_CONFIG_HOME=$RESET_HOME/.config dconf "$@"; }'
+if command -v dconf >/dev/null; then
+  dconf compile "$R/.config/dconf/ulook" "$R/src"
+  check "reset: every value is shown except those of the kept folder" \
+    "$(run "$RESET; own_values" | cut -f1 | sort | tr '\n' ' ')" \
+    "/org/sample/desk/scheme /org/sample/desk/theme /org/sample/dock/deep/more /org/sample/storeroom/shelf "
+  check "reset: a value is shown as the settings service prints it" \
+    "$(run "$RESET; own_values" | grep theme | cut -f2)" "'two'"
+  run "$RESET; clear_settings" >/dev/null 2>&1
+  check "reset: without the settings service everything is cleared and the kept folder stays whole" \
+    "$(run "$RESET; user_dconf u 0 dump /" | grep -v '^$' | tr '\n' ' ')" \
+    "[org/sample/store] first-run=true stamp=int64 7 [org/sample/store/deep] told=['a', 'b'] "
+  check "reset: nothing is left beside the database" "$(find "$R/.config/dconf" -type f | wc -l)" 1
+  check "reset: a second reset finds nothing to clear" "$(run "$RESET; own_values" | wc -l)" 0
+fi
+check "reset: the kept folder is the software centre's" \
+  "$(run 'printf "[org/gnome/software]\na=1\n[org/gnome/software/x]\nb=2\n[org/gnome/shell]\nc=3\n" | split_dump | cut -f1')" \
+  "/org/gnome/shell/c"
+
+# --------------------------------------------------------------- AppArmor
+
+mkdir -p "$T/apparmor" "$T/aa/look.new"
+touch "$T/apparmor/gtk" "$T/apparmor/dconf"
+# shellcheck disable=SC2016
+AA='PATH=$PATH:/usr/sbin STAGE=$T/aa/look.new LOOK=/usr/local/share/ulook'
+if PATH=$PATH:/usr/sbin command -v apparmor_parser >/dev/null; then
+  run "$AA; make_rules"
+  check "AppArmor: one rule file for each shared rule file that exists" \
+    "$(run "$AA; rule_paths \"\$STAGE\"" | sed "s|$T||" | tr '\n' ' ')" \
+    "/apparmor/dconf.d/ulook /apparmor/gtk.d/ulook "
+  check "AppArmor: the rules name the look's folder and the session's settings database, and no program" \
+    "$(grep -v '^#' "$T/aa/look.new/apparmor/gtk" | tr '\n' ' ')" \
+    "/usr/local/share/ulook/{,**} r, owner @{HOME}/.config/dconf/ulook r, owner @{run}/user/*/dconf/ulook rw, "
+  check "AppArmor: every part gets the same rules" \
+    "$(cmp "$T/aa/look.new/apparmor/gtk" "$T/aa/look.new/apparmor/dconf"; echo $?)" 0
+  check "AppArmor: rules that AppArmor's tool refuses are not placed" \
+    "$(run "$AA; LOOK='/bad{'; make_rules; rule_paths \"\$STAGE\" | wc -l")" 0
+fi
+check "AppArmor: the checksum of the placed rules works when none is placed" \
+  "$(run "$AA; rules_sum >/dev/null; echo \$?")" 0
+check "AppArmor: without it no rule is written" \
+  "$(run "$AA; APPARMOR_DIR=\$T/none; make_rules; rule_paths \"\$STAGE\" | wc -l")" 0
 
 # ----------------------------------------------------------------- result
 

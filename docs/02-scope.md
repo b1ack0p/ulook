@@ -1,4 +1,4 @@
-# ulook 1.0 — 2. Scope
+# ulook 1.0.1 — 2. Scope
 
 Index: [README.md](README.md).
 

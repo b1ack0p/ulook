@@ -14,8 +14,9 @@
 #     and makes it the default session of the user who installs
 #
 # What it never does: add a package source, install an Ubuntu package,
-# remove, replace or upgrade a Debian package, write to /etc or /usr
-# outside /usr/local, install snap, Flatpak or a Canonical service.
+# remove, replace or upgrade a Debian package, write to /usr outside
+# /usr/local or to /etc (except its AppArmor rule files), install snap,
+# Flatpak or a Canonical service.
 #
 # Usage: sudo ulook [--update | --reset | --uninstall | --help]
 # Every change is shown first and made only after a "yes".
@@ -27,7 +28,7 @@ set -Eeuo pipefail
 
 # ---------------------------------------------------------------- 2. Tables
 
-VERSION=1.0
+VERSION=1.0.1
 NAME=ulook
 
 LOOK=/usr/local/share/$NAME
@@ -43,6 +44,10 @@ ENTRY_DIR=/usr/local/share/$ENTRY_KIND
 UNIT_DIR=/usr/local/$UNIT_KIND
 UNIT_NAME='gnome-session@%s.target.d'
 MARKER=.$NAME
+# AppArmor's shared rule files that confined desktop programs include; each reads additions from "<name>.d" (D86).
+APPARMOR_DIR=/etc/apparmor.d/abstractions
+APPARMOR_PARTS=(gtk fonts freedesktop.org dconf)
+APPARMOR_SERVICE=apparmor
 
 SYS_SHARE=/usr/share
 DATA_DIRS=/usr/local/share:/usr/share
@@ -58,6 +63,8 @@ ACCOUNTS_PATH=/org/freedesktop/Accounts
 ACCOUNTS_WAIT=300
 RECORD_VALUE='^[A-Za-z0-9._-]*$'
 USER_DB_DIR=.config/dconf
+# Kept at a reset: the software centre's records of what it has told about (D85).
+KEPT_SETTINGS=/org/gnome/software/
 
 OLDEST_DEBIAN=13
 ARCH=amd64
@@ -257,6 +264,8 @@ MSG_B_MODE="Shell mode and style sheets"
 MSG_B_WALL="Wallpaper lists"
 MSG_B_COMPILE="Compiled settings and defaults"
 MSG_B_VERIFY="Checks before anything is switched in"
+MSG_B_RULES="AppArmor rules for the look's folder"
+MSG_B_RULES_N="%s files"
 MSG_A_COMPARE="Installed look against the new build"
 MSG_A_DIFFER="differences: %s"
 MSG_A_UPDATED="replaced by the update, differences: %s"
@@ -312,7 +321,7 @@ MSG_Q_NEWER="Download and install it?"
 MSG_NEWER_DONE="The newer $NAME is installed. Start 'sudo $NAME' again."
 MSG_RESET_PLAN="These settings of the Ubuntu session of user %s are cleared:
 %s
-Ubuntu's defaults come back. Debian's settings and every file stay as they are."
+Ubuntu's defaults come back. The software centre's records, Debian's settings and every file stay as they are."
 MSG_Q_RESET="Clear these settings?"
 MSG_RESET_NONE="Nothing is installed. Nothing to reset."
 MSG_RESET_NO_USER="Start --reset through sudo, as the user whose settings are to be reset."
@@ -1359,6 +1368,58 @@ write_state() {
 #     - the oldest supported Debian (D69): OLDEST_DEBIAN, in section 2
 #   Rule 4.4, Ubuntu's files are followed and nothing is assumed:
 #     - the extensions are taken by known name (D6): EXTENSIONS, in section 2
+#   Stated limit, nothing is written to /etc:
+#     - AppArmor rules that let confined programs read the look (D86):
+#       make_rules, check_rules, rule_paths, reload_rules
+#     - a reset keeps the software centre's folder, by name (D85): KEPT_SETTINGS,
+#       in section 2; split_dump, in section 13
+
+# Writes the rules that let programs confined by AppArmor read the look and the session's settings; none without AppArmor.
+make_rules() {
+  local part
+  mkdir -p "$STAGE/apparmor"
+  for part in "${APPARMOR_PARTS[@]}"; do
+    [[ -f $APPARMOR_DIR/$part ]] || continue
+    {
+      printf '# %s: the Ubuntu session keeps its look and its settings outside the standard folders.\n' "$NAME"
+      printf '%s/{,**} r,\n' "$LOOK"
+      printf 'owner @{HOME}/%s/%s r,\nowner @{run}/user/*/dconf/%s rw,\n' "$USER_DB_DIR" "$NAME" "$NAME"
+    } >"$STAGE/apparmor/$part"
+  done
+  check_rules || rm -f "$STAGE/apparmor"/*
+}
+
+# Has AppArmor's own tool read each rule file inside a profile; rules that it refuses are not placed.
+check_rules() {
+  local file
+  command -v apparmor_parser >/dev/null || return 1
+  for file in "$STAGE/apparmor"/*; do
+    [[ -f $file ]] || continue
+    printf 'include <tunables/global>\nprofile %s-check {\n%s\n}\n' "$NAME" "$(<"$file")" |
+      quiet apparmor_parser -Q -K || return 1
+  done
+}
+
+# Prints where the rule files of a build are placed.
+rule_paths() {
+  local file
+  for file in "$1/apparmor"/*; do
+    [[ ! -f $file ]] || printf '%s\n' "$APPARMOR_DIR/${file##*/}.d/$NAME"
+  done
+}
+
+# Prints a checksum of the placed rule files, to tell whether they changed.
+rules_sum() { { cat "$APPARMOR_DIR"/*.d/"$NAME" 2>/dev/null || true; } | cksum; }
+
+# Has a running AppArmor read its profiles again; with "fresh" past its cache, which does not notice a removed file.
+reload_rules() {
+  systemctl -q is-active "$APPARMOR_SERVICE" 2>/dev/null || return 0
+  if [[ ${1:-} == fresh ]]; then
+    quiet apparmor_parser --replace --skip-read-cache --write-cache -- "${APPARMOR_DIR%/*}" || true
+  else
+    quiet systemctl reload "$APPARMOR_SERVICE" || true
+  fi
+}
 
 # Puts Debian's logo where the look's icons carry Ubuntu's: the applications button and the distributor's icons.
 swap_logo() {
@@ -1509,7 +1570,7 @@ no_programs() {
 
 # Checks the staging folder before anything is activated.
 verify_look() {
-  local s=$STAGE/share mode=$STAGE/share/$MODE_DIR/$MODE.json found sheet ext
+  local s=$STAGE/share mode=$STAGE/share/$MODE_DIR/$MODE.json found sheet ext rules=()
   [[ -f $STAGE/entry/$SESSION.desktop && -f $s/$SESSION_DIR/$SESSION.session && -d $STAGE/unit ]] ||
     die "$MSG_BAD_SHAPE" "$PKG_SESSION"
   [[ -f $STAGE/$FONT_CONF ]] || die "$MSG_BAD_SHAPE" "$FONT_CONF"
@@ -1523,7 +1584,8 @@ verify_look() {
     [[ -d $s/$EXT_DIR/$ext ]] || die "$MSG_BAD_SHAPE" "$ext"
   done < <(jq -r '.enabledExtensions[]?' "$mode")
   no_programs
-  check_foreign "$ENTRY_DIR/$SESSION.desktop" "$UNIT_DIR/$DROPIN"
+  mapfile -t rules < <(rule_paths "$STAGE")
+  check_foreign "$ENTRY_DIR/$SESSION.desktop" "$UNIT_DIR/$DROPIN" "${rules[@]}"
 }
 
 # ------------------------------------------------------------- 12. Activate
@@ -1548,7 +1610,7 @@ place() {
 
 # Compares the installed look with the new build and shows what was missing, changed or not the script's.
 compare_look() {
-  local self=$1 entry=$2 unit=$3 line path pair updated=0 shown=0 inside=() outside=() missing changed
+  local self=$1 entry=$2 unit=$3 line path pair updated=0 shown=0 inside=() outside=() rules=() missing changed
   SAME=0 REPAIRED=0
   if [[ ! -d $LOOK ]]; then
     row "$MSG_A_COMPARE" "$ST_NO_EARLIER"
@@ -1569,7 +1631,11 @@ compare_look() {
       inside+=("${path#"$LOOK"/}|$ST_EXTRA")
     fi
   done < <(LC_ALL=C diff -r -q --no-dereference -x manifest -x state "$LOOK" "$STAGE" 2>/dev/null || true)
-  for pair in "$entry|$STAGE/entry/$SESSION.desktop" "$SELF|$self" "$unit|$STAGE/unit"; do
+  while read -r path; do
+    path=${path%/*}
+    rules+=("$path/$NAME|$STAGE/apparmor/$(basename "$path" .d)")
+  done < <(rule_paths "$STAGE")
+  for pair in "$entry|$STAGE/entry/$SESSION.desktop" "$SELF|$self" "$unit|$STAGE/unit" "${rules[@]}"; do
     path=${pair%%|*}
     if [[ ! -e $path ]]; then
       outside+=("$path|$missing")
@@ -1601,8 +1667,9 @@ compare_look() {
 
 # Switches the staging folder in and writes the paths outside it, the session entry last; a download or a difference counts as a change.
 activate() {
-  local path self entry=$ENTRY_DIR/$SESSION.desktop unit=$UNIT_DIR/$DROPIN
+  local path self entry=$ENTRY_DIR/$SESSION.desktop unit=$UNIT_DIR/$DROPIN rules=() before
   self=$(realpath "$0")
+  before=$(rules_sum)
   compare_look "$self" "$entry" "$unit"
   ((SAME && ${#NEW_DEBS[@]} == 0 && ${#FETCH[@]} == 0)) || CHANGED=1
   doing "$MSG_A_SWITCH"
@@ -1617,16 +1684,22 @@ activate() {
   place dir "$unit" "$LOOK/unit"
   [[ $self == "$SELF" ]] || place file "$SELF" "$self" 755
   place file "$entry" "$LOOK/entry/$SESSION.desktop"
+  mapfile -t rules < <(rule_paths "$LOOK")
+  for path in "${rules[@]}"; do
+    place file "$path" "$LOOK/apparmor/$(basename "${path%/*}" .d)"
+  done
   while read -r path; do
-    case $path in
-      */ | "$unit" | "$SELF" | "$entry") printf '%s\n' "$path" ;;
-      *) rm -rf "$path" ;;
-    esac
+    if [[ $path == */ || " $unit $SELF $entry ${rules[*]} " == *" $path "* ]]; then
+      printf '%s\n' "$path"
+    else
+      rm -rf "$path"
+    fi
   done <"$LOOK/manifest" >"$LOOK/manifest.new"
-  { grep '/$' "$LOOK/manifest.new" || true; printf '%s\n' "$unit" "$SELF" "$entry"; } \
+  { grep '/$' "$LOOK/manifest.new" || true; printf '%s\n' "$unit" "$SELF" "$entry" "${rules[@]}"; } \
     >"$LOOK/manifest"
   rm -f "$LOOK/manifest.new"
   did "$ST_WRITTEN"
+  [[ $before == "$(rules_sum)" ]] || reload_rules
 }
 
 # ------------------------------------------------------------- 13. Commands
@@ -1698,23 +1771,60 @@ consent() {
 
 # At a reset: shows the settings that are cleared and asks.
 reset_consent() {
+  local values
   [[ -n $RESET_USER ]] || return 0
+  values=$(own_values | tr '\t' ' ')
   # shellcheck disable=SC2059
-  printf "$MSG_RESET_PLAN\n" "$RESET_USER" "$(user_dconf "$RESET_USER" "$RESET_UID" dump / 2>/dev/null)"
+  printf "$MSG_RESET_PLAN\n" "$RESET_USER" "${values:-$ST_NONE}"
   need_consent "$MSG_Q_RESET"
 }
 
-# At a reset: empties the settings database of the Ubuntu session through the settings service, or deletes it.
+# Splits a dump of the session's database: the settings a reset clears as path and value, or with "rest" those it keeps.
+split_dump() {
+  awk -v rest="${1:-}" -v kept="$KEPT_SETTINGS" '
+    /^\[/ { head = $0; group = substr($0, 2, length($0) - 2); next }
+    !/=/ { next }
+    {
+      path = (group == "/" ? "" : "/" group) "/" substr($0, 1, index($0, "=") - 1)
+      mine = index(path, kept) != 1
+      if (!rest && mine) print path "\t" substr($0, index($0, "=") + 1)
+      if (rest && !mine) { if (head != "") print "\n" head; head = ""; print }
+    }'
+}
+
+# Prints the user's values that a reset clears, as path and value.
+own_values() {
+  user_dconf "$RESET_USER" "$RESET_UID" dump / 2>/dev/null | split_dump
+}
+
+# At a reset: clears the session's settings, except the kept folder, through the settings service or without it.
 clear_settings() {
+  local path paths=()
   [[ -n $RESET_USER ]] || return 0
   doing "$(fmt "$MSG_S_DB" "$RESET_USER")"
+  mapfile -t paths < <(own_values | cut -f1)
   if [[ -S $RUN_USER/$RESET_UID/bus ]]; then
-    user_dconf "$RESET_USER" "$RESET_UID" reset -f / 2>>"$LOG" || rm -f "$RESET_HOME/$USER_DB_DIR/$NAME"
-  else
-    rm -f "$RESET_HOME/$USER_DB_DIR/$NAME"
+    for path in "${paths[@]}"; do
+      user_dconf "$RESET_USER" "$RESET_UID" reset "$path" 2>>"$LOG" && continue
+      rebuild_settings
+      break
+    done
+  elif ((${#paths[@]})); then
+    rebuild_settings
   fi
   CHANGED=1
   did "$ST_CLEARED"
+}
+
+# Writes the session's database anew with the kept folder alone, as the user.
+rebuild_settings() {
+  local db=$RESET_HOME/$USER_DB_DIR/$NAME dir
+  dir=$(runuser -u "$RESET_USER" -- mktemp -d)
+  user_dconf "$RESET_USER" "$RESET_UID" dump / 2>>"$LOG" | split_dump rest |
+    runuser -u "$RESET_USER" -- tee "$dir/rest" >/dev/null
+  runuser -u "$RESET_USER" -- dconf compile "$db.new" "$dir" 2>>"$LOG"
+  runuser -u "$RESET_USER" -- mv -f "$db.new" "$db"
+  runuser -u "$RESET_USER" -- rm -rf "$dir"
 }
 
 # Tells which Ubuntu release the look is taken from, and why.
@@ -1875,6 +1985,9 @@ cmd_install() {
   work "$MSG_B_MODE" "$ST_DONE" make_mode make_variants
   work "$MSG_B_WALL" "$ST_DONE" make_wallpaper_lists
   work "$MSG_B_COMPILE" "$ST_DONE" compile_all write_state
+  doing "$MSG_B_RULES"
+  make_rules
+  did "$(fmt "$MSG_B_RULES_N" "$(rule_paths "$STAGE" | wc -l)")"
   work "$MSG_B_VERIFY" "$ST_VERIFIED" verify_look
   step 7
   install_debs
@@ -1914,7 +2027,7 @@ cmd_reset() {
 
 # Removes everything the script installed, in the same seven steps.
 cmd_uninstall() {
-  local written=() debs=() foreign=() present=() path dir done=$MSG_UNINSTALL_LEFT user="" home="" uid="" before=""
+  local written=() debs=() foreign=() present=() path dir done=$MSG_UNINSTALL_LEFT user="" home="" uid="" before="" rules
   read -r user home uid < <(calling_user) || true
   recover
   banner "$MSG_CMD_UNINSTALL"
@@ -1971,6 +2084,7 @@ cmd_uninstall() {
   step 6
   say "$MSG_NOTHING"
   step 7
+  rules=$(rules_sum)
   for path in "${written[@]}"; do
     if [[ $path == */ ]]; then
       rmdir "$path" 2>/dev/null || true
@@ -1979,6 +2093,7 @@ cmd_uninstall() {
       item "$path" "$ST_REMOVED"
     fi
   done
+  [[ $rules == "$(rules_sum)" ]] || reload_rules fresh
   default_back "$before"
   STAY=()
   remove_debs

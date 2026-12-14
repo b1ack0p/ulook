@@ -1,4 +1,4 @@
-# ulook 1.0 — 5. Structure
+# ulook 1.0.1 — 5. Structure
 
 Index: [README.md](README.md). The structure is decided (D21, D30, D32, D76).
 The checks named in the tables have passed
@@ -37,8 +37,9 @@ login screen
 | `…/fontconfig/fonts.conf` | font configuration of the session (D76) | generated |
 | `…/fontconfig/conf.d/` | the configuration files that Ubuntu's font packages switch on | Ubuntu's files, paths fitted |
 | `…/dconf/profile` | settings profile of the session | generated |
-| `…/dconf/own` | a second profile that names the session's settings database alone, without the defaults; used by `--reset` and `--uninstall` to show and clear the user's own values | generated |
+| `…/dconf/own` | a second profile that names the session's settings database alone, without the defaults; used by `--reset` and `--uninstall` to read and clear the user's own values | generated |
 | `…/dconf/defaults.d/`, `…/dconf/defaults` | Ubuntu's default values as text, and their compiled form | generated |
+| `…/apparmor/` | the AppArmor rule files as built and checked (D86); empty without AppArmor | generated |
 | `…/state` | release in use, Shell major version, date; for each Ubuntu package its name, version, file, size and checksum; the Debian packages the script itself installed, dependencies included; the user whose default session the install set and what that user's record held before (D62); carried over when the folder is rebuilt (D59) | generated |
 | `…/manifest` | every path written outside the look's folder; a path is entered before it is written (D57) | generated |
 | marker file | written first into every folder the script creates (look's folder, staging folder, cache); tells the script's own folders from foreign ones (D57) | generated |
@@ -50,16 +51,19 @@ login screen
 | `/var/cache/ulook/` | apt's private folders; the downloaded Ubuntu packages; the two Debian packages of D48, unpacked; the earlier copy of the script after a script update (D40) | cache |
 | `/var/log/ulook.log` | record of the last run; readable by the administrator only; holds no user's settings | log |
 | `/run/lock/ulook.lock` | lock of the running script (D60); gone at the latest with the next start of the machine | lock |
+| `/etc/apparmor.d/abstractions/<part>.d/ulook` | AppArmor rule files (D86), one for each shared rule file that exists: `gtk`, `fonts`, `freedesktop.org`, `dconf`. The same rules in each: read access to the look's folder, and access to the Ubuntu session's settings database as Debian's rules give it for Debian's (a profile may use any one of the shared files). Copies of `…/apparmor/<part>`; absent without AppArmor | generated |
 
 `<name>` is taken from Ubuntu's own session entry.
 
 Nothing is written to `/usr` outside `/usr/local`, to `/etc`, or to any
-user's home folder. The one thing touched in a home folder is the
+user's home folder. The one exception in `/etc` are the AppArmor rule
+files above (D86): new files in folders AppArmor reads additions from;
+no file of Debian's is changed. The one thing touched in a home folder is the
 settings database of the Ubuntu session (D68): the system's settings
 service creates it at the first login to that session, in the user's
-configuration folder, beside Debian's own. The script empties it at
-`--reset` and deletes it at `--uninstall`, for the user who runs the
-command. Debian's own settings database is never read or written.
+configuration folder, beside Debian's own. At `--reset` the script empties it, except the software centre's
+folder (D85); at `--uninstall` it deletes it; both for the user who
+runs the command. Debian's own settings database is never read or written.
 
 ## 5.3 How each part is found
 
