@@ -449,8 +449,11 @@ them.
   `sudo`. They change the settings of the Ubuntu session only; in
   Debian's own session they do nothing.
 - A change shows at once. No restart is needed.
-- The word in **bold** is the value. The line above each command gives
-  the values to choose from.
+- The word in **bold** is the value. The lines above each command give
+  the values to choose from and Ubuntu's default: the value a real
+  Ubuntu has, and the Ubuntu session has until it is changed. The
+  defaults were read from the files of Ubuntu 25.04 and of Ubuntu 26.10
+  and are the same in both.
 - To see the present value, use `gsettings get` with the same two
   names. To return one setting to Ubuntu's value, use `gsettings reset`:
 
@@ -466,37 +469,48 @@ Ubuntu's values at once (section 20).
 
 <pre>
 # position on the screen: LEFT, RIGHT, BOTTOM, TOP
+# Ubuntu's default: LEFT
 gsettings set org.gnome.shell.extensions.dash-to-dock dock-position <b>BOTTOM</b>
 
 # panel mode, the dock reaches from edge to edge: true, false (false centres it)
+# Ubuntu's default: true
 gsettings set org.gnome.shell.extensions.dash-to-dock extend-height <b>false</b>
 
 # always shown: true, false (false hides the dock when a window needs the space)
+# Ubuntu's default: true
 gsettings set org.gnome.shell.extensions.dash-to-dock dock-fixed <b>false</b>
 
 # largest icon size: a number of pixels
+# Ubuntu's default: 48
 gsettings set org.gnome.shell.extensions.dash-to-dock dash-max-icon-size <b>32</b>
 
 # on every screen: true, false (false shows it on one screen)
+# Ubuntu's default: false
 gsettings set org.gnome.shell.extensions.dash-to-dock multi-monitor <b>true</b>
 
 # wastebasket in the dock: true, false
+# Ubuntu's default: true
 gsettings set org.gnome.shell.extensions.dash-to-dock show-trash <b>false</b>
 
 # drives and devices in the dock: true, false
+# Ubuntu's default: true
 gsettings set org.gnome.shell.extensions.dash-to-dock show-mounts <b>false</b>
 
 # of the drives, only those that are opened: true, false
+# Ubuntu's default: false
 gsettings set org.gnome.shell.extensions.dash-to-dock show-mounts-only-mounted <b>true</b>
 
 # network drives in the dock: true, false
+# Ubuntu's default: true
 gsettings set org.gnome.shell.extensions.dash-to-dock show-mounts-network <b>false</b>
 
 # applications button at the start of the dock instead of the end: true, false
+# Ubuntu's default: false
 gsettings set org.gnome.shell.extensions.dash-to-dock show-apps-at-top <b>true</b>
 
 # a click on the icon of a running application: focus-or-appspread, minimize,
 # previews, cycle-windows, minimize-or-overview, launch, skip and others
+# Ubuntu's default: focus-or-appspread
 gsettings set org.gnome.shell.extensions.dash-to-dock click-action <b>minimize</b>
 </pre>
 
@@ -507,18 +521,23 @@ two names.
 
 <pre>
 # size: tiny, small, standard, large
+# Ubuntu's default: standard
 gsettings set org.gnome.shell.extensions.ding icon-size <b>small</b>
 
 # corner in which new icons are placed: top-left, top-right, bottom-left, bottom-right
+# Ubuntu's default: bottom-right
 gsettings set org.gnome.shell.extensions.ding start-corner <b>top-left</b>
 
 # home folder on the desktop: true, false
+# Ubuntu's default: true
 gsettings set org.gnome.shell.extensions.ding show-home <b>false</b>
 
 # wastebasket on the desktop: true, false
+# Ubuntu's default: false
 gsettings set org.gnome.shell.extensions.ding show-trash <b>true</b>
 
 # drives on the desktop: true, false
+# Ubuntu's default: false
 gsettings set org.gnome.shell.extensions.ding show-volumes <b>true</b>
 </pre>
 
@@ -526,9 +545,11 @@ gsettings set org.gnome.shell.extensions.ding show-volumes <b>true</b>
 
 <pre>
 # after a window is tiled, offer the other windows for the free half: true, false
+# Ubuntu's default: true
 gsettings set org.gnome.shell.extensions.tiling-assistant enable-tiling-popup <b>false</b>
 
 # tiled windows are raised together: true, false
+# Ubuntu's default: true
 gsettings set org.gnome.shell.extensions.tiling-assistant enable-raise-tile-group <b>false</b>
 </pre>
 
@@ -539,13 +560,17 @@ These three have no switch in Debian's Settings either.
 <pre>
 # window buttons: minimize, maximize, close in any order; what stands
 # before the ":" is on the left of the title bar, what stands after it on the right
+# Ubuntu's default: ':minimize,maximize,close'
 gsettings set org.gnome.desktop.wm.preferences button-layout <b>'close,minimize,maximize:'</b>
 
 # middle click on a title bar: none, lower, minimize, menu, toggle-maximize,
 # toggle-maximize-horizontally, toggle-maximize-vertically
+# Ubuntu's default: lower
 gsettings set org.gnome.desktop.wm.preferences action-middle-click-titlebar <b>none</b>
 
 # Alt+Tab changes between applications instead of windows (all four lines)
+# Ubuntu's defaults, in the order of the lines: ['&lt;Alt&gt;Tab'], ['&lt;Shift&gt;&lt;Alt&gt;Tab'],
+# ['&lt;Super&gt;Tab'], ['&lt;Shift&gt;&lt;Super&gt;Tab']
 gsettings set org.gnome.desktop.wm.keybindings switch-windows <b>"[]"</b>
 gsettings set org.gnome.desktop.wm.keybindings switch-windows-backward <b>"[]"</b>
 gsettings set org.gnome.desktop.wm.keybindings switch-applications <b>"['&lt;Super&gt;Tab', '&lt;Alt&gt;Tab']"</b>
@@ -578,9 +603,33 @@ then `-dark` for the dark style.
 
 <pre>
 # theme of GTK 3 applications, and the selection rectangle on the desktop
+# Ubuntu's default: Yaru
 gsettings set org.gnome.desktop.interface gtk-theme <b>Yaru-blue-dark</b>
 
 # icons: the colour of the folders
+# Ubuntu's default: Yaru
+gsettings set org.gnome.desktop.interface icon-theme <b>Yaru-blue-dark</b>
+
+# back to Ubuntu's default for both: orange, light style
+gsettings reset org.gnome.desktop.interface gtk-theme
+gsettings reset org.gnome.desktop.interface icon-theme
+</pre>
+
+GTK 4 applications and the desktop need no command of their own: they
+follow the style and the accent colour chosen in Settings, under
+Appearance. The same two can be set by command, so that one colour and
+style is set everywhere in four lines:
+
+<pre>
+# style: default (light), prefer-dark
+# Ubuntu's default: default
+gsettings set org.gnome.desktop.interface color-scheme <b>prefer-dark</b>
+
+# accent colour: the names in the first column of the table
+# Ubuntu's default: orange
+gsettings set org.gnome.desktop.interface accent-color <b>blue</b>
+
+gsettings set org.gnome.desktop.interface gtk-theme <b>Yaru-blue-dark</b>
 gsettings set org.gnome.desktop.interface icon-theme <b>Yaru-blue-dark</b>
 </pre>
 
@@ -617,7 +666,9 @@ touchpad, sound) is changed in Settings, as on Debian.
   They belong to the system, not to the look; without them the software
   centre would announce old updates again.
 - The values to be cleared are shown before the question.
-- No file is touched. Debian's own settings are not read or written.
+- Apart from the look's own files, which the first step repairs and
+  updates as `--update` does, no file is touched: your own files stay
+  as they are. Debian's own settings are not read or written.
 
 |                                      | `--reset`                   | `--uninstall` |
 |--------------------------------------|-----------------------------|---------------|
