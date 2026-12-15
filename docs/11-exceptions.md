@@ -1,4 +1,4 @@
-# ulook 1.0.2 — 11. Exceptions
+# ulook 1.0.3 — 11. Exceptions
 
 Index: [README.md](README.md). State: Decided (D80).
 
@@ -28,7 +28,6 @@ the rule, the reason and the decision. The rules are in
 | 4 | 3.7 | a part that Ubuntu's files cannot supply is missing; nothing is put in its place | Debian's logo. Where the look's icons carry Ubuntu's logo (the dock's applications button, the icons named after the distributor), the logo that Debian's own `desktop-base` package ships stands in its place. These are the only files of the look that are not Ubuntu's | the system is Debian, and its logo is Debian's | D8, D73 |
 | 5 | 4.2 | the script names no release and no version | The number of the oldest supported Debian release stands once, in the script's tables | the script must refuse an older Debian, and no later release changes the number | D12, D69 |
 | 6 | 4.4 | the script follows Ubuntu's files instead of assuming their shape | The four extensions are taken by known name, not as "everything Ubuntu ships" | rule 2 comes first: a later release may add extensions for snap or for a Canonical service | D6 |
-| 7 | 4.4 | the same | `--reset` keeps one settings folder by name: the software centre's. No file of Ubuntu's or Debian's tells which settings are records of a program and not look or behaviour | emptied, the software centre announces old updates again; the folder belongs to the system, not to the look | D85 |
 
 ## 11.3 Where the goal gave way
 

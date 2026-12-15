@@ -1,4 +1,4 @@
-# ulook 1.0.2 — 6. Algorithm
+# ulook 1.0.3 — 6. Algorithm
 
 Index: [README.md](README.md). State: decided; the checks of
 [07-verification.md](07-verification.md) have passed. This document describes what
@@ -161,12 +161,13 @@ After the repair and update, for the user who runs the command:
 
 | # | Step |
 |---|---|
-| 1 | The session's settings database is read. Every value in it is to be cleared, except those below the software centre's folder (D85). They are shown with the question (6.14) |
-| 2 | Each of them is reset through the settings service, so that it also takes effect in a running session. Every value shows Ubuntu's default again: wallpaper, theme, the four extensions and their settings included |
-| 3 | Without a running settings service of that user, or when it refuses: the database is written anew with the software centre's folder alone, as the user, and put in place of the old one in one move |
+| 1 | What came with the look is read from the look's own files: each key that Ubuntu's defaults give a value, and the folder of each settings list the look ships (D89). The session's settings database is read; its values of these keys and below these folders are to be cleared. They are shown with the question (6.14) |
+| 2 | Each of them is reset through the settings service, so that it also takes effect in a running session. Each shows Ubuntu's default again: wallpaper, theme, the four extensions and their settings included |
+| 3 | Without a running settings service of that user, or when it refuses: the database is written anew without these values, as the user, and put in place of the old one in one move |
 
-The software centre's folder holds the record of the updates it has
-told about; it stays, so that old updates are not announced again. No
+Every other setting of the session stays as it is: the keyboard
+layouts, the software centre's records, the choice of light or dark
+style. The script names no setting to clear and none to keep. No
 file of the user's is touched. Debian's settings are not read or
 written (D68).
 
@@ -174,7 +175,7 @@ written (D68).
 
 | Case | Behaviour |
 |---|---|
-| A newer script exists (D40) | checked first, at install and `--update`; at `--reset` after its question, with the update it carries out. The script says so, shows the link and asks. On "yes" it downloads the newer script, puts it in place of the installed copy and ends; the user starts `ulook` again. On "no" it goes on |
+| A newer script exists (D40) | checked first, in step 1, at install, `--update` and `--reset`. The script says so, shows the link and asks. On "yes" it downloads the newer script, puts it in place of the installed copy and ends; the user starts `ulook` again. On "no" it goes on |
 | The script started is older than the installed copy | it changes nothing and says that the installed copy is to be used |
 | `--update` without an installed look | acts as an install |
 | `--reset` without an installed look | ends and says that nothing is installed |
@@ -373,7 +374,7 @@ Fixed by D45 to D47, D58 and D65.
 | `--update`, newer Ubuntu packages or missing Debian packages | each package with installed and new version; download size; Debian packages to install | Apply these updates? | the installed look stays; the repair from the cache is still done |
 | `--update`, newer script | installed and new version; link to the project's repository | Download and install it? | the installed script stays |
 | Any command, when a needed Debian package cannot be found (D58) | the package; that the lists are refreshed from Debian's own sources and that nothing is upgraded | Refresh Debian's package lists? | the run ends; nothing has changed |
-| `--reset` (D47) | the settings of the Ubuntu session to be cleared, with their present values, or that there are none; that Ubuntu's defaults come back; that the software centre's records (D85), Debian's settings and every file stay as they are (D68) | Clear these settings? | nothing has changed |
+| `--reset` (D47) | the settings of the Ubuntu session to be cleared, with their present values, or that there are none; that Ubuntu's defaults come back for them; that every other setting, Debian's settings and the user's own files stay as they are (D68, D89) | Clear these settings? | nothing has changed |
 | `--uninstall` (D47) | every path to be removed; the Debian packages to be removed and those that stay; that the settings of the Ubuntu session are deleted and Debian's stay as they are (D61, D68); the user whose default session is put back (D62) | Remove the look? | nothing has changed |
 
 | Rule | Behaviour |

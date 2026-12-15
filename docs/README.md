@@ -1,14 +1,14 @@
-# ulook 1.0.2 — Design documents
+# ulook 1.0.3 — Design documents
 
 ## State
 
 | Item | State |
 |---|---|
-| Decisions | all made: D1 to D88 |
+| Decisions | all made: D1 to D90 |
 | Script | `ulook`, in the project's folder |
-| Tests | level 1: `tests/run.sh`, 164 passed. Level 2: passed on clean Debian 13, the next release and sid. Level 3: passed on one real machine |
+| Tests | level 1: `tests/run.sh`, 171 passed. Level 2: passed on clean Debian 13, the next release and sid. Level 3: passed on one real machine |
 | README | written, with `screenshots/` |
-| Published | <https://github.com/b1ack0p/ulook>, version 1.0.2 |
+| Published | <https://github.com/b1ack0p/ulook>, version 1.0.3 |
 | Open | C18 (next Ubuntu release), the rest of level 3 (07-verification 7.6) |
 
 ## Purpose

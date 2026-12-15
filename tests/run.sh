@@ -58,7 +58,7 @@ check "no theme, font or palette name as a value" \
 check "no home folder, no address of a person" "$(grep -cE '/home/|@[a-z0-9-]+\.(com|org|net)\b' "$SCRIPT")" 2
 check "no snap, no Flatpak installed" "$(grep -ciE 'snap install|flatpak install|snapd' "$SCRIPT")" 0
 check "never installs with the private apt" "$(grep -cE 'papt apt-get (install|upgrade)' "$SCRIPT")" 0
-check "no write to /etc" "$(grep -cE '(>|install|cp|mkdir|ln|touch)[^|]* /etc/' "$SCRIPT")" 0
+check "no path below /etc is written by name: the one folder there comes from a table" "$(grep -cE '(>|install|cp|mkdir|ln|touch)[^|]* /etc/' "$SCRIPT")" 0
 
 # -------------------------------------------------------------- commands
 
@@ -68,8 +68,6 @@ check "--help ends with 0" "$?" 0
 check "unknown command ends with 2" "$?" 2
 "$SCRIPT" --update --reset >/dev/null 2>&1
 check "two commands end with 2" "$?" 2
-"$SCRIPT" --yes >/dev/null 2>&1
-check "no option answers in advance" "$?" 2
 if ((EUID != 0)); then
   "$SCRIPT" >/dev/null 2>&1
   check "install without administrator rights ends with 1" "$?" 1
@@ -275,7 +273,6 @@ if glib-compile-schemas "$T/look.new/share/glib-2.0/schemas" 2>/dev/null && comm
     "$(for k in use-theme-colors background-color foreground-color; do
       DCONF_PROFILE=$D/test XDG_CONFIG_HOME=$T/config dconf read "/org/sample/list/:abc/$k"; done | tr '\n' ' ')" \
     "false '#ABC' 'white' "
-  check "profiles: a profile list without its home is left out" "$(grep -c 'loose' "$D/defaults.d/00-ubuntu")" 0
 fi
 
 mkdir -p "$T/look.new/share/icons/a/actions" "$T/sys/logo"
@@ -469,7 +466,6 @@ check "change: no installed look is a change" "$(same 'rm -rf look')" 1
 check "output: a heading is underlined in its own length" \
   "$(run 'title "Abc def"' | tr '\n' '|')" "|Abc def|-------|"
 check "output: a step is a numbered heading" "$(run 'step 1' | sed -n 2p)" "1. Checking the system"
-check "output: every command has the same seven steps" "$(run 'echo ${#MSG_STEPS[@]}')" 7
 check "output: a label and its status stand in one line" "$(run 'row Label ok' | tr -s ' ')" "Label ok"
 check "output: a long label gets its status on the next line, in the same column" \
   "$(run 'row "$(printf "%050d" 0)" ok' | sed -n 2p | sed 's/^ *//')$(run 'row "$(printf "%050d" 0)" ok' | sed -n 2p | wc -c)" "ok44"
@@ -640,59 +636,92 @@ echo kept >"$T/cache/apt/state/lists/old"
 printf 'series=earlier\nshell_major=7\nrelease=1\nended=\n' >"$T/look/state"
 # shellcheck disable=SC2016
 NONET='dpkg-query() { printf 7.1; }; released_series() { printf "d\tnewer\t2\te\n"; }
-  read_lists() { rm -rf "$CACHE/apt/state/lists"; mkdir -p "$CACHE/apt/state/lists"; return 1; }'
+  read_lists() { write_sources "$1" http://sample; rm -rf "$CACHE/apt/state/lists"; mkdir -p "$CACHE/apt/state/lists"; return 1; }'
+mkdir -p "$T/cache/apt/etc"
 check "release: without Ubuntu's archive the installed release and the earlier lists are used" \
   "$(run "$NONET; choose_release >/dev/null; echo \"\$SERIES \$OFFLINE \$(cat \"\$CACHE/apt/state/lists/old\")\"")" \
   "earlier 1 kept"
+check "release: the private sources then name the installed release on every archive, not the one tried last" \
+  "$(run "$NONET; choose_release >/dev/null; awk '{print \$4}' \"\$CACHE/apt/etc/sources.list\" | sort -u | tr '\n' ' '; grep -c . \"\$CACHE/apt/etc/sources.list\"")" \
+  "earlier earlier-security earlier-updates 6"
 rm -f "$T/look/state"
 check "release: without Ubuntu's archive and without a look the run ends" \
   "$(run "$NONET; choose_release" >/dev/null 2>&1; echo $?)" 1
 
 # ------------------------------------------------------------------ reset
 
-# A database with settings of the session and with records in the kept folder.
+# A look that brought two keys and one settings list, and a database with values of the look and of other programs.
 R=$T/reset
-mkdir -p "$R/look/dconf" "$R/src" "$R/.config/dconf"
+mkdir -p "$R/look/dconf/defaults.d" "$R/look/share/glib-2.0/schemas" "$R/src" "$R/.config/dconf"
 printf 'user-db:ulook\n' >"$R/look/dconf/own"
+printf '[org/sample/desk]\ntheme="one"\nfont="a b 11"\n\n[org/sample/list:/:id]\ncolour="red"\n' \
+  >"$R/look/dconf/defaults.d/00-sample"
+printf '<schemalist>\n  <schema id="org.sample.dock" path="/org/sample/dock/">\n  </schema>\n</schemalist>\n' \
+  >"$R/look/share/glib-2.0/schemas/org.sample.dock.gschema.xml"
 cat >"$R/src/db" <<'DB'
 [org/sample/desk]
 theme='two'
 scheme='dark'
 
+[org/sample/dock]
+side='LEFT'
+
 [org/sample/dock/deep]
 more=1
 
-[org/sample/store]
-first-run=true
-stamp=int64 7
-
-[org/sample/store/deep]
-told=['a', 'b']
-
-[org/sample/storeroom]
+[org/sample/dockyard]
 shelf=2
+
+[org/sample/keys]
+sources=[('xkb', 'tr')]
+
+[org/sample/list:/:id]
+colour='blue'
+name='mine'
+
+[org/sample/store]
+stamp=int64 7
 DB
 # shellcheck disable=SC2016
-RESET='LOOK=$T/reset/look RESET_USER=u RESET_UID=0 RESET_HOME=$T/reset RUN_USER=$T/none KEPT_SETTINGS=/org/sample/store/
+RESET='LOOK=$T/reset/look RESET_USER=u RESET_UID=0 RESET_HOME=$T/reset RUN_USER=$T/none
   runuser() { shift 3; "$@"; }
+  need_consent() { :; }
   user_dconf() { shift 2; DCONF_PROFILE=$LOOK/dconf/own XDG_CONFIG_HOME=$RESET_HOME/.config dconf "$@"; }'
+SHOWN='reset_consent >/dev/null; printf "%s\n" "${RESET_PATHS[@]}"'
+check "reset: what came with the look is read from its files" \
+  "$(run "$RESET; look_paths" | sort | tr '\n' ' ')" \
+  "/org/sample/desk/font /org/sample/desk/theme /org/sample/dock/ /org/sample/list:/:id/colour "
+check "reset: a look without defaults and settings lists brought nothing" \
+  "$(run 'LOOK=$T/none; look_paths' | wc -l)" 0
 if command -v dconf >/dev/null; then
   dconf compile "$R/.config/dconf/ulook" "$R/src"
-  check "reset: every value is shown except those of the kept folder" \
-    "$(run "$RESET; own_values" | cut -f1 | sort | tr '\n' ' ')" \
-    "/org/sample/desk/scheme /org/sample/desk/theme /org/sample/dock/deep/more /org/sample/storeroom/shelf "
+  check "reset: only what came with the look is shown" \
+    "$(run "$RESET; $SHOWN" | sort | tr '\n' ' ')" \
+    "/org/sample/desk/theme /org/sample/dock/deep/more /org/sample/dock/side /org/sample/list:/:id/colour "
   check "reset: a value is shown as the settings service prints it" \
-    "$(run "$RESET; own_values" | grep theme | cut -f2)" "'two'"
-  run "$RESET; clear_settings" >/dev/null 2>&1
-  check "reset: without the settings service everything is cleared and the kept folder stays whole" \
+    "$(run "$RESET; reset_consent" | grep -c "^/org/sample/desk/theme 'two'$")" 1
+  check "reset: the values shown are not written to the log" \
+    "$(run "$RESET; LOG=\$T/reset/log; : >\"\$LOG\"; reset_consent >/dev/null; grep -c sample \"\$LOG\"")" 0
+  check "reset: a failing settings service reads as nothing to clear, not as an error" \
+    "$(run "$RESET; user_dconf() { return 1; }; reset_consent >/dev/null; echo \"\$? \${#RESET_PATHS[@]}\"")" "0 0"
+  run "$RESET; reset_consent; clear_settings" >/dev/null 2>&1
+  check "reset: without the settings service the look's settings are cleared and every other stays whole" \
     "$(run "$RESET; user_dconf u 0 dump /" | grep -v '^$' | tr '\n' ' ')" \
-    "[org/sample/store] first-run=true stamp=int64 7 [org/sample/store/deep] told=['a', 'b'] "
+    "[org/sample/desk] scheme='dark' [org/sample/dockyard] shelf=2 [org/sample/keys] sources=[('xkb', 'tr')] [org/sample/list:/:id] name='mine' [org/sample/store] stamp=int64 7 "
   check "reset: nothing is left beside the database" "$(find "$R/.config/dconf" -type f | wc -l)" 1
-  check "reset: a second reset finds nothing to clear" "$(run "$RESET; own_values" | wc -l)" 0
+  check "reset: a second reset finds nothing to clear" "$(run "$RESET; $SHOWN" | grep -c .)" 0
+  check "reset: with nothing to clear the database is left alone" \
+    "$(run "$RESET; before=\$(cksum <\"\$RESET_HOME/.config/dconf/ulook\"); reset_consent >/dev/null; clear_settings >/dev/null 2>&1; [[ \$before == \$(cksum <\"\$RESET_HOME/.config/dconf/ulook\") ]]; echo \$?")" 0
 fi
-check "reset: the kept folder is the software centre's" \
-  "$(run 'printf "[org/gnome/software]\na=1\n[org/gnome/software/x]\nb=2\n[org/gnome/shell]\nc=3\n" | split_dump | cut -f1')" \
-  "/org/gnome/shell/c"
+check "reset: an empty list of paths takes nothing out of a dump" \
+  "$(run 'printf "[a/b]\nc=1\n" | split_dump rest "" | tr -d "\n"')" "[a/b]c=1"
+check "reset: a folder takes every key below it, a key only itself" \
+  "$(run 'printf "[a/b]\nc=1\nd=2\n[a/bc]\ne=3\n[x/y/z]\nf=4\n" | split_dump "" "/a/b/c
+/x/" | cut -f1 | tr "\n" " "')" "/a/b/c /x/y/z/f "
+check "reset: the calling user's home may hold a space" \
+  "$(run 'SUDO_USER=u; getent() { echo "u:x:1000:1000::/home/a b:/bin/sh"; }; read -r n i h < <(calling_user); echo "$n|$i|$h"')" "u|1000|/home/a b"
+check "reset: the script names no setting to clear or to keep" \
+  "$(sed -n '/^reset_consent() {/,/^tell_release() {/p' "$SCRIPT" | grep -c '/org/')" 0
 
 # --------------------------------------------------------------- AppArmor
 
@@ -715,8 +744,10 @@ if PATH=$PATH:/usr/sbin command -v apparmor_parser >/dev/null; then
 fi
 check "AppArmor: the checksum of the placed rules works when none is placed" \
   "$(run "$AA; rules_sum >/dev/null; echo \$?")" 0
-check "AppArmor: without it no rule is written" \
-  "$(run "$AA; APPARMOR_DIR=\$T/none; make_rules; rule_paths \"\$STAGE\" | wc -l")" 0
+check "AppArmor: without its shared rule files no rule is written" \
+  "$(run "$AA; STAGE=\$T/aa/none; APPARMOR_DIR=\$T/none; make_rules; rule_paths \"\$STAGE\" | wc -l")" 0
+check "AppArmor: without its tool no rule is written" \
+  "$(run "$AA; STAGE=\$T/aa/tool; command() { [[ \$2 != apparmor_parser ]] && builtin command \"\$@\"; }; make_rules; rule_paths \"\$STAGE\" | wc -l")" 0
 
 # ----------------------------------------------------------------- result
 

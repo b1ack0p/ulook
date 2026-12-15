@@ -28,7 +28,7 @@ set -Eeuo pipefail
 
 # ---------------------------------------------------------------- 2. Tables
 
-VERSION=1.0.2
+VERSION=1.0.3
 NAME=ulook
 
 LOOK=/usr/local/share/$NAME
@@ -63,8 +63,6 @@ ACCOUNTS_PATH=/org/freedesktop/Accounts
 ACCOUNTS_WAIT=300
 RECORD_VALUE='^[A-Za-z0-9._-]*$'
 USER_DB_DIR=.config/dconf
-# Kept at a reset: the software centre's records of what it has told about (D85).
-KEPT_SETTINGS=/org/gnome/software/
 
 OLDEST_DEBIAN=13
 ARCH=amd64
@@ -74,7 +72,7 @@ RESTART_WAIT=60
 LOCK_WAIT=60
 APT_WAIT=(-o "DPkg::Lock::Timeout=$LOCK_WAIT")
 RESTART_CMD=(systemctl reboot)
-RESTART_HINT="sudo systemctl reboot"
+RESTART_HINT="sudo ${RESTART_CMD[*]}"
 GRAPHICAL_KINDS='^(wayland|x11)$'
 ROW_WIDTH=40
 ITEM_INDENT='  '
@@ -319,9 +317,9 @@ MSG_Q_TERMINAL="Install this terminal?"
 MSG_NEWER="A newer $NAME exists: %s (installed: %s). %s"
 MSG_Q_NEWER="Download and install it?"
 MSG_NEWER_DONE="The newer $NAME is installed. Start 'sudo $NAME' again."
-MSG_RESET_PLAN="These settings of the Ubuntu session of user %s are cleared:
+MSG_RESET_PLAN="These settings of the Ubuntu session of user %s came with the look and are cleared:
 %s
-Ubuntu's defaults come back. The software centre's records, Debian's settings and every file stay as they are."
+Ubuntu's defaults come back for them. Every other setting, Debian's settings and your own files stay as they are."
 MSG_Q_RESET="Clear these settings?"
 MSG_RESET_NONE="Nothing is installed. Nothing to reset."
 MSG_RESET_NO_USER="Start --reset through sudo, as the user whose settings are to be reset."
@@ -373,6 +371,7 @@ CURRENT=""
 RESET_USER=""
 RESET_HOME=""
 RESET_UID=""
+RESET_PATHS=()
 
 # Writes a line to the log.
 log() { printf '%s %s\n' "$(date +%T)" "$*" 2>/dev/null >>"$LOG" || true; }
@@ -666,9 +665,10 @@ cleanup() {
   exit "$status"
 }
 
-# Takes the lock and opens the log.
+# Takes the lock and opens the log; what the run writes is readable by every user, whatever the caller's mask.
 begin() {
   ((EUID == 0)) || die "$MSG_NEED_ROOT" "${1:+ $1}"
+  umask 022
   exec 9>"$LOCK"
   flock -n 9 || die "$MSG_BUSY"
   install -m 600 /dev/null "$LOG"
@@ -784,7 +784,7 @@ choose_release() {
   while IFS=$'\t' read -r _ series version eol; do
     read_lists "$series" || {
       missed=1
-      continue
+      break
     }
     got=$(major_of "$(shell_version)")
     log "series $series: $SHELL_PKG $got"
@@ -800,6 +800,7 @@ choose_release() {
     rm -rf "$lists"
     mv "$lists.kept" "$lists"
     installed_release "$want"
+    write_sources "$SERIES" "${ARCHIVES[@]}"
     say "$MSG_OFFLINE"
     return
   fi
@@ -824,7 +825,7 @@ for_apt() { ! id _apt &>/dev/null || chown _apt "$@"; }
 private_apt() {
   local a=$CACHE/apt
   mkdir -p "$a"/etc/{apt.conf.d,preferences.d,sources.list.d,trusted.gpg.d} \
-    "$a/state/lists/partial" "$a/cache/archives/partial" "$CACHE/debs" "$CACHE/unpack"
+    "$a/state/lists/partial" "$a/cache/archives/partial" "$CACHE/debs"
   touch "$a/state/status"
   for_apt "$a/state/lists/partial" "$a/cache/archives/partial" "$CACHE/debs"
   cat >"$CACHE/apt.conf" <<EOF
@@ -846,6 +847,13 @@ Acquire::Languages "none";
 EOF
 }
 
+# After a "yes", has Debian's package manager read its lists anew, for the packages named.
+refresh_debian() {
+  say "$MSG_ASK_REFRESH" "$1"
+  need_consent "$MSG_Q_REFRESH"
+  quiet apt-get "${APT_WAIT[@]}" update || die "$MSG_NO_NETWORK"
+}
+
 # Downloads the keyring and the release list from Debian and unpacks them in the cache.
 fetch_tools() {
   local pkg dir=$CACHE/tools
@@ -857,9 +865,7 @@ fetch_tools() {
       say "$MSG_OFFLINE"
       return
     fi
-    say "$MSG_ASK_REFRESH" "${TOOL_PKGS[*]}"
-    need_consent "$MSG_Q_REFRESH"
-    quiet apt-get "${APT_WAIT[@]}" update || die "$MSG_NO_NETWORK"
+    refresh_debian "${TOOL_PKGS[*]}"
     (cd "$dir/debs" && quiet apt-get download "${TOOL_PKGS[@]}") || die "$MSG_NO_NETWORK"
   fi
   for pkg in "$dir"/debs/*.deb; do
@@ -867,14 +873,23 @@ fetch_tools() {
   done
 }
 
-# Reads the signed package lists of a series; tries each archive.
-read_lists() {
-  local archive pocket a=$CACHE/apt
-  for archive in "${ARCHIVES[@]}"; do
+# Writes the private apt's sources: the pockets of a series on the given archives.
+write_sources() {
+  local series=$1 archive pocket
+  shift
+  for archive in "$@"; do
     for pocket in "${POCKETS[@]}"; do
       printf 'deb [signed-by=%s] %s %s%s %s\n' \
-        "$CACHE/tools/$KEYRING_FILE" "$archive" "$1" "$pocket" "$COMPONENT"
-    done >"$a/etc/sources.list"
+        "$CACHE/tools/$KEYRING_FILE" "$archive" "$series" "$pocket" "$COMPONENT"
+    done
+  done >"$CACHE/apt/etc/sources.list"
+}
+
+# Reads the signed package lists of a series; tries each archive.
+read_lists() {
+  local archive a=$CACHE/apt
+  for archive in "${ARCHIVES[@]}"; do
+    write_sources "$1" "$archive"
     rm -rf "$a/state/lists"
     mkdir -p "$a/state/lists/partial"
     for_apt "$a/state/lists/partial"
@@ -1035,20 +1050,17 @@ plan_debs() {
 
 # Simulates the installation of Debian packages; stops if anything else would change.
 simulate_debs() {
-  local out
+  local out try=(apt-get install --simulate --no-install-recommends "${DEBS[@]}")
   ((${#DEBS[@]})) || return 0
-  if ! out=$(apt-get install --simulate --no-install-recommends "${DEBS[@]}" 2>&1); then
-    say "$MSG_ASK_REFRESH" "${DEBS[*]}"
-    need_consent "$MSG_Q_REFRESH"
-    quiet apt-get "${APT_WAIT[@]}" update || die "$MSG_NO_NETWORK"
-    out=$(apt-get install --simulate --no-install-recommends "${DEBS[@]}" 2>&1) ||
-      die "$MSG_DEB_FAILED" "${DEBS[*]}"
+  if ! out=$("${try[@]}" 2>&1); then
+    refresh_debian "${DEBS[*]}"
+    out=$("${try[@]}" 2>&1) || die "$MSG_DEB_FAILED" "${DEBS[*]}"
   fi
   ! grep -Eq '^(Remv |Inst [^ ]+ \[)' <<<"$out" || die "$MSG_WOULD_CHANGE" "${DEBS[*]}"
   mapfile -t NEW_DEBS < <(awk '$1=="Inst"{print $2}' <<<"$out")
 }
 
-# Installs the simulated Debian packages and records them at once.
+# Installs the simulated Debian packages and enters them in the new state file.
 install_debs() {
   local deb
   if ((${#DEBS[@]} == 0)); then
@@ -1121,6 +1133,7 @@ place_schemas() {
 find_session() {
   local file
   for file in "$CACHE/unpack/$PKG_SESSION$SYS_SHARE/$ENTRY_KIND"/*.desktop; do
+    [[ -f $file ]] || continue
     SESSION=$(sed -n 's/^Exec=.*--session=\([^ ]*\).*/\1/p' "$file" | head -n 1)
     [[ -z $SESSION || ${file##*/} != "$SESSION.desktop" ]] || {
       ENTRY_SRC=$file
@@ -1371,8 +1384,6 @@ write_state() {
 #   Stated limit, nothing is written to /etc:
 #     - AppArmor rules that let confined programs read the look (D86):
 #       make_rules, check_rules, rule_paths, reload_rules
-#     - a reset keeps the software centre's folder, by name (D85): KEPT_SETTINGS,
-#       in section 2; split_dump, in section 13
 
 # Writes the rules that let programs confined by AppArmor read the look and the session's settings; none without AppArmor.
 make_rules() {
@@ -1411,14 +1422,10 @@ rule_paths() {
 # Prints a checksum of the placed rule files, to tell whether they changed.
 rules_sum() { { cat "$APPARMOR_DIR"/*.d/"$NAME" 2>/dev/null || true; } | cksum; }
 
-# Has a running AppArmor read its profiles again; with "fresh" past its cache, which does not notice a removed file.
+# Has a running AppArmor read its profiles again, past its cache, which does not notice a rule file that was added or removed.
 reload_rules() {
   systemctl -q is-active "$APPARMOR_SERVICE" 2>/dev/null || return 0
-  if [[ ${1:-} == fresh ]]; then
-    quiet apparmor_parser --replace --skip-read-cache --write-cache -- "${APPARMOR_DIR%/*}" || true
-  else
-    quiet systemctl reload "$APPARMOR_SERVICE" || true
-  fi
+  quiet apparmor_parser --replace --skip-read-cache --write-cache -- "${APPARMOR_DIR%/*}" || true
 }
 
 # Puts Debian's logo where the look's icons carry Ubuntu's: the applications button and the distributor's icons.
@@ -1632,8 +1639,7 @@ compare_look() {
     fi
   done < <(LC_ALL=C diff -r -q --no-dereference -x manifest -x state "$LOOK" "$STAGE" 2>/dev/null || true)
   while read -r path; do
-    path=${path%/*}
-    rules+=("$path/$NAME|$STAGE/apparmor/$(basename "$path" .d)")
+    rules+=("$path|$STAGE/apparmor/$(basename "${path%/*}" .d)")
   done < <(rule_paths "$STAGE")
   for pair in "$entry|$STAGE/entry/$SESSION.desktop" "$SELF|$self" "$unit|$STAGE/unit" "${rules[@]}"; do
     path=${pair%%|*}
@@ -1683,11 +1689,11 @@ activate() {
   doing "$MSG_A_PATHS"
   place dir "$unit" "$LOOK/unit"
   [[ $self == "$SELF" ]] || place file "$SELF" "$self" 755
-  place file "$entry" "$LOOK/entry/$SESSION.desktop"
   mapfile -t rules < <(rule_paths "$LOOK")
   for path in "${rules[@]}"; do
     place file "$path" "$LOOK/apparmor/$(basename "${path%/*}" .d)"
   done
+  place file "$entry" "$LOOK/entry/$SESSION.desktop"
   while read -r path; do
     if [[ $path == */ || " $unit $SELF $entry ${rules[*]} " == *" $path "* ]]; then
       printf '%s\n' "$path"
@@ -1707,7 +1713,6 @@ activate() {
 # Offers a newer script when the project's repository has one.
 offer_newer() {
   local file=$CACHE/version newer
-  [[ -n $VERSION_URL ]] || return 0
   rm -f "$file"
   if ! quiet "$APT_HELPER" download-file "$VERSION_URL" "$file"; then
     row "$MSG_C_NEWER" "$ST_UNREACHED"
@@ -1724,7 +1729,6 @@ offer_newer() {
   rm -f "$CACHE/$NAME.new"
   quiet "$APT_HELPER" download-file "$SCRIPT_URL" "$CACHE/$NAME.new" || die "$MSG_NO_NETWORK"
   bash -n "$CACHE/$NAME.new" || die "$MSG_NO_NETWORK"
-  [[ ! -f $SELF ]] || cp -a "$SELF" "$CACHE/$NAME.earlier"
   install -D -m 755 "$CACHE/$NAME.new" "$SELF"
   say "$MSG_NEWER_DONE"
   exit 0
@@ -1732,12 +1736,12 @@ offer_newer() {
 
 # Stops when the installed copy is newer than the script started.
 check_self() {
-  local installed=""
+  local have=""
   doing "$MSG_C_SELF"
   [[ -f $0 ]] || die "$MSG_NO_FILE" "$SELF"
-  [[ ! -f $SELF ]] || installed=$(sed -n 's/^VERSION=//p' "$SELF" | head -n 1)
-  [[ -z $installed ]] || dpkg --compare-versions "$installed" le "$VERSION" ||
-    die "$MSG_OLDER_SELF" "$installed" "$VERSION"
+  [[ ! -f $SELF ]] || have=$(sed -n 's/^VERSION=//p' "$SELF" | head -n 1)
+  [[ -z $have ]] || dpkg --compare-versions "$have" le "$VERSION" ||
+    die "$MSG_OLDER_SELF" "$have" "$VERSION"
   did "$ST_OK"
 }
 
@@ -1746,7 +1750,6 @@ consent() {
   local entry version
   if ((${#FETCH[@]} == 0 && ${#DEBS[@]} == 0)) && [[ -d $LOOK ]]; then
     say "$MSG_PLAN_NOTHING"
-    reset_consent
     return
   fi
   if ((${#FETCH[@]})); then
@@ -1764,63 +1767,74 @@ consent() {
   if [[ ! -d $LOOK ]] && read -r DEFAULT_USER _ < <(calling_user); then
     say "$MSG_PLAN_DEFAULT" "$DEFAULT_USER"
   fi
-  reset_consent
   [[ -d $LOOK ]] || need_consent "$MSG_Q_INSTALL"
   [[ ! -d $LOOK ]] || ask "$MSG_Q_UPDATE" || keep_installed
 }
 
-# At a reset: shows the settings that are cleared and asks.
+# At a reset: shows the settings that came with the look, asks, and notes them; exactly these are cleared. Not logged: the values are the user's.
 reset_consent() {
   local values
   [[ -n $RESET_USER ]] || return 0
-  values=$(own_values | tr '\t' ' ')
+  values=$(look_values | split_dump "" "$(look_paths)")
+  [[ -z $values ]] || mapfile -t RESET_PATHS < <(cut -f1 <<<"$values")
   # shellcheck disable=SC2059
-  printf "$MSG_RESET_PLAN\n" "$RESET_USER" "${values:-$ST_NONE}"
+  printf "$MSG_RESET_PLAN\n" "$RESET_USER" "$(tr '\t' ' ' <<<"${values:-$ST_NONE}")"
   need_consent "$MSG_Q_RESET"
 }
 
-# Splits a dump of the session's database: the settings a reset clears as path and value, or with "rest" those it keeps.
+# Prints what of the settings came with the look: each key that Ubuntu's defaults give a value, and the folder of each settings list the look ships.
+look_paths() {
+  awk '
+    /^\[/ { group = substr($0, 2, length($0) - 2); next }
+    /=/ { print "/" group "/" substr($0, 1, index($0, "=") - 1) }' "$LOOK"/dconf/defaults.d/* 2>/dev/null || true
+  { grep -oh ' path="[^"]*"' "$LOOK/share/$SCHEMA_DIR"/*.gschema.xml 2>/dev/null || true; } |
+    sed 's/^ path="//; s/"$//'
+}
+
+# Prints the calling user's values in the session's database, as the settings service dumps them.
+look_values() { user_dconf "$RESET_USER" "$RESET_UID" dump / 2>>"$LOG" || true; }
+
+# Splits a dump by the given paths, keys or folders ending in "/": prints the values below them as path and value, or with "rest" the dump without them.
 split_dump() {
-  awk -v rest="${1:-}" -v kept="$KEPT_SETTINGS" '
+  PATHS=$2 awk -v rest="$1" '
+    BEGIN {
+      n = split(ENVIRON["PATHS"], list, "\n")
+      for (i = 1; i <= n; i++) if (list[i] ~ /\/$/) folders[list[i]]; else if (list[i] != "") keys[list[i]]
+    }
     /^\[/ { head = $0; group = substr($0, 2, length($0) - 2); next }
     !/=/ { next }
     {
       path = (group == "/" ? "" : "/" group) "/" substr($0, 1, index($0, "=") - 1)
-      mine = index(path, kept) != 1
+      mine = path in keys
+      for (folder in folders) if (index(path, folder) == 1) mine = 1
       if (!rest && mine) print path "\t" substr($0, index($0, "=") + 1)
       if (rest && !mine) { if (head != "") print "\n" head; head = ""; print }
     }'
 }
 
-# Prints the user's values that a reset clears, as path and value.
-own_values() {
-  user_dconf "$RESET_USER" "$RESET_UID" dump / 2>/dev/null | split_dump
-}
-
-# At a reset: clears the session's settings, except the kept folder, through the settings service or without it.
+# At a reset: clears the settings shown with the question, through the settings service or without it; all others stay.
 clear_settings() {
-  local path paths=()
+  local path
   [[ -n $RESET_USER ]] || return 0
   doing "$(fmt "$MSG_S_DB" "$RESET_USER")"
-  mapfile -t paths < <(own_values | cut -f1)
   if [[ -S $RUN_USER/$RESET_UID/bus ]]; then
-    for path in "${paths[@]}"; do
+    for path in "${RESET_PATHS[@]}"; do
       user_dconf "$RESET_USER" "$RESET_UID" reset "$path" 2>>"$LOG" && continue
       rebuild_settings
       break
     done
-  elif ((${#paths[@]})); then
+  elif ((${#RESET_PATHS[@]})); then
     rebuild_settings
   fi
   CHANGED=1
   did "$ST_CLEARED"
 }
 
-# Writes the session's database anew with the kept folder alone, as the user.
+# Writes the session's database anew without the settings shown with the question, as the user.
 rebuild_settings() {
   local db=$RESET_HOME/$USER_DB_DIR/$NAME dir
   dir=$(runuser -u "$RESET_USER" -- mktemp -d)
-  user_dconf "$RESET_USER" "$RESET_UID" dump / 2>>"$LOG" | split_dump rest |
+  look_values | split_dump rest "$(printf '%s\n' "${RESET_PATHS[@]}")" |
     runuser -u "$RESET_USER" -- tee "$dir/rest" >/dev/null
   runuser -u "$RESET_USER" -- dconf compile "$db.new" "$dir" 2>>"$LOG"
   runuser -u "$RESET_USER" -- mv -f "$db.new" "$db"
@@ -1851,7 +1865,7 @@ look_state() {
   for path in "${DEBS[@]}"; do item "$path" "$MSG_S_DEB_MISSING"; done
   while read -r path; do
     [[ $path == */ || -e $path || -L $path ]] || gone+=("$path")
-  done <"$LOOK/manifest"
+  done < <(cat "$LOOK/manifest" 2>/dev/null)
   tally "$MSG_S_PATHS" "${#gone[@]}" "$MSG_S_COUNT_MISSING"
   for path in "${gone[@]}"; do item "$path" "$ST_MISSING"; done
   row "$MSG_S_EXT" "$(count_dirs "$LOOK/share/$EXT_DIR")"
@@ -1970,6 +1984,7 @@ cmd_install() {
   offer_terminal
   simulate_debs
   consent
+  reset_consent
   step 5
   fetch_packages
   unpack_packages
@@ -2003,10 +2018,10 @@ finish() {
   ((DECLINED == 0)) || exit 3
 }
 
-# Prints the calling user's name, home folder and number.
+# Prints the calling user's name, number and home folder; the folder last, since its name may hold a space.
 calling_user() {
   [[ -n ${SUDO_USER:-} && $SUDO_USER != root ]] || return 1
-  getent passwd "$SUDO_USER" | awk -F: '{print $1, $6, $3}'
+  getent passwd "$SUDO_USER" | awk -F: '{print $1, $3, $6}'
 }
 
 # Runs dconf on the Ubuntu session's database as the calling user, in that user's runtime folder.
@@ -2020,15 +2035,16 @@ user_dconf() {
 
 # Returns the look to its first state for the calling user: the steps of an update, then the settings cleared.
 cmd_reset() {
-  read -r RESET_USER RESET_HOME RESET_UID < <(calling_user) || die "$MSG_RESET_NO_USER"
+  read -r RESET_USER RESET_UID RESET_HOME < <(calling_user) || die "$MSG_RESET_NO_USER"
+  recover
   [[ -d $LOOK ]] || { say "$MSG_RESET_NONE"; exit 0; }
   cmd_install
 }
 
 # Removes everything the script installed, in the same seven steps.
 cmd_uninstall() {
-  local written=() debs=() foreign=() present=() path dir done=$MSG_UNINSTALL_LEFT user="" home="" uid="" before="" rules
-  read -r user home uid < <(calling_user) || true
+  local written=() debs=() foreign=() present=() path dir ending=$MSG_UNINSTALL_LEFT user="" home="" before="" rules
+  read -r user _ home < <(calling_user) || true
   recover
   banner "$MSG_CMD_UNINSTALL"
   system_info
@@ -2036,7 +2052,7 @@ cmd_uninstall() {
   if is_own "$LOOK"; then
     row "$MSG_S_LOOK" "$ST_FOUND"
     CHANGED=1
-    done=$MSG_UNINSTALL_DONE
+    ending=$MSG_UNINSTALL_DONE
     before=$(state_get default_before)
     default_plan
     mapfile -t written < <(tac "$LOOK/manifest" 2>/dev/null)
@@ -2093,7 +2109,7 @@ cmd_uninstall() {
       item "$path" "$ST_REMOVED"
     fi
   done
-  [[ $rules == "$(rules_sum)" ]] || reload_rules fresh
+  [[ $rules == "$(rules_sum)" ]] || reload_rules
   default_back "$before"
   STAY=()
   remove_debs
@@ -2112,7 +2128,7 @@ cmd_uninstall() {
   rm -f "$LOG" "$LOCK"
   LOG=/dev/null
   title "$MSG_RESULT"
-  say '%s' "$done"
+  say '%s' "$ending"
   ((CHANGED == 0)) || restart
 }
 
@@ -2157,4 +2173,4 @@ main() {
   esac
 }
 
-[[ ${BASH_SOURCE[0]} != "$0" ]] || main "$@"
+[[ ${BASH_SOURCE[0]:-$0} != "$0" ]] || main "$@"

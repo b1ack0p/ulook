@@ -1,4 +1,4 @@
-# ulook 1.0.2 — 5. Structure
+# ulook 1.0.3 — 5. Structure
 
 Index: [README.md](README.md). The structure is decided (D21, D30, D32, D76).
 The checks named in the tables have passed
@@ -61,8 +61,8 @@ files above (D86): new files in folders AppArmor reads additions from;
 no file of Debian's is changed. The one thing touched in a home folder is the
 settings database of the Ubuntu session (D68): the system's settings
 service creates it at the first login to that session, in the user's
-configuration folder, beside Debian's own. At `--reset` the script empties it, except the software centre's
-folder (D85); at `--uninstall` it deletes it; both for the user who
+configuration folder, beside Debian's own. At `--reset` the script clears in it the settings that came with
+the look (D89); at `--uninstall` it deletes it; both for the user who
 runs the command. Debian's own settings database is never read or written.
 
 ## 5.3 How each part is found

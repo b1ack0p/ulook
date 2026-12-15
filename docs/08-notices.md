@@ -1,4 +1,4 @@
-# ulook 1.0.2 — 8. Notices
+# ulook 1.0.3 — 8. Notices
 
 Index: [README.md](README.md). State: Decided (D35).
 

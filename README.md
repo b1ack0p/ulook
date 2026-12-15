@@ -347,7 +347,7 @@ command is run with `sudo`.
 |--------------------------|---------------------------------------------------------------------------------------------------------|
 | `sudo ulook`             | installs the look; when it is already installed, the same as `--update`                                 |
 | `sudo ulook --update`    | repairs the look and updates it from Ubuntu's archive                                                   |
-| `sudo ulook --reset`     | does what `--update` does, then returns the Ubuntu session of the user who runs it to Ubuntu's defaults |
+| `sudo ulook --reset`     | does what `--update` does, then returns what the look brought to Ubuntu's defaults, for the user who runs it |
 | `sudo ulook --uninstall` | removes everything the script wrote or installed                                                        |
 | `ulook --help`           | shows the usage, the steps, what it found on this system and the short disclaimer; changes nothing      |
 
@@ -462,7 +462,7 @@ gsettings get <b>org.gnome.shell.extensions.dash-to-dock</b> <b>dock-position</b
 gsettings reset <b>org.gnome.shell.extensions.dash-to-dock</b> <b>dock-position</b>
 </pre>
 
-`sudo ulook --reset` returns all settings of the Ubuntu session to
+`sudo ulook --reset` returns all settings that came with the look to
 Ubuntu's values at once (section 20).
 
 ### Dock
@@ -659,12 +659,22 @@ touchpad, sound) is changed in Settings, as on Debian.
 ## 20. Reset
 
 - `--reset` first does everything `--update` does.
-- Then it empties the settings of the Ubuntu session for the user who
-  runs the command. Every value shows Ubuntu's default again: wallpaper,
-  theme, dock, the four extensions and their settings.
-- One part stays: the records of the software centre (GNOME Software).
-  They belong to the system, not to the look; without them the software
-  centre would announce old updates again.
+- Then it returns what the look brought to the state of the first
+  install, for the user who runs the command: every setting that
+  Ubuntu's files give a value, and all settings of the four
+  extensions. Each shows Ubuntu's default again: wallpaper, theme,
+  icons, fonts, window buttons, dock, pinned applications, terminal
+  colours.
+- Nothing else is touched. Settings that did not come with the look
+  stay as they are: keyboard layouts, language, the records of the
+  software centre, the order of the applications, the choice of light
+  or dark style.
+- Which settings came with the look is read from the look's own files
+  at the reset. The script holds no list of them.
+- Ubuntu's files also give a value to a few settings of the touchpad,
+  of the power button and of sleep; these return to Ubuntu's value too.
+  The list of custom keyboard shortcuts returns to its first state:
+  shortcuts you added yourself have to be added again.
 - The values to be cleared are shown before the question.
 - Apart from the look's own files, which the first step repairs and
   updates as `--update` does, no file is touched: your own files stay
@@ -673,8 +683,8 @@ touchpad, sound) is changed in Settings, as on Debian.
 |                                      | `--reset`                   | `--uninstall` |
 |--------------------------------------|-----------------------------|---------------|
 | The look                             | stays, repaired and updated | removed       |
-| Settings of the Ubuntu session       | emptied                     | deleted       |
-| Records of the software centre       | stay                        | deleted       |
+| Settings that came with the look     | cleared                     | deleted       |
+| Other settings of the Ubuntu session | stay                        | deleted       |
 | Debian packages the script installed | stay                        | removed       |
 
 ## 21. Uninstall
@@ -754,7 +764,6 @@ the Ubuntu session; Debian's own session never sees it.
 | A part that Ubuntu's files cannot supply is missing, and nothing is put in its place | Debian's logo stands where the look's icons carry Ubuntu's logo: on the dock's applications button and in the icons named after the distributor                                                                                                                                                             | the system is Debian                                                                 |
 | The script names no release of Debian or Ubuntu                                      | It holds one number: that of the oldest supported Debian release                                                                                                                                                                                                                                            | it must refuse an older Debian                                                       |
 | The script follows Ubuntu's files and assumes nothing about them                     | The four extensions are taken by name                                                                                                                                                                                                                                                                       | a later Ubuntu release may add extensions for snap or for Canonical's services       |
-| The same                                                                             | `--reset` keeps the settings folder of the software centre, by name (section 20)                                                                                                                                                                                                                            | Emptied, the software centre announces old updates again                             |
 | Every question has the default answer "no" (section 16)                              | The countdown before the restart is not such a question: when the 60 seconds are over, the machine restarts. Ctrl-C cancels it                                                                                                                                                                              | the changes take effect only after a restart                                         |
 | The script never changes what the login screen remembers for a user (section 23)     | The first install makes "Ubuntu" the default session of the user who installs; uninstall puts back what was there                                                                                                                                                                                           | the look should be in use after the installation without a further step              |
 | Nothing is written to `/etc` (section 23)                                            | AppArmor rule files: programs that Debian confines with AppArmor may otherwise not read the look's folder and are drawn without the theme. The rules add read access for all such programs, name none, and are removed by uninstall                                                                         | AppArmor reads rules from `/etc` only                                                |

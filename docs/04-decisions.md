@@ -1,4 +1,4 @@
-# ulook 1.0.2 — 4. Decisions
+# ulook 1.0.3 — 4. Decisions
 
 Index: [README.md](README.md).
 
@@ -8,8 +8,8 @@ they are kept because the other documents refer to them. How a decision
 is carried out is described in [05-structure.md](05-structure.md) and
 [06-algorithm.md](06-algorithm.md).
 
-All decisions are made (D1 to D88). None is open. D27 was replaced by
-D76 and is no longer listed.
+All decisions are made (D1 to D90). None is open. D27 was replaced by
+D76 and D85 by D89; they are no longer listed.
 
 ## 4.1 Decisions
 
@@ -86,8 +86,8 @@ D76 and is no longer listed.
 |---|---|---|
 | D14 | Commands: install, `--update`, `--reset`, `--uninstall`, `--help`. No options. What each does is fixed in 4.2 | 1, 5 |
 | D34 | Install, `--update` and `--reset` repair: the look is rebuilt from verified packages on every run. The script does not repair Debian's own packages | 1, 5 |
-| D18 | No command touches the user's files. Of the user's settings only those of the Ubuntu session are touched (D68), and only by `--reset` (everything but the software centre's records, D85) and `--uninstall` | 1, 5 |
-| D85 | `--reset` clears every setting of the Ubuntu session except the software centre's (GNOME Software's) folder. That folder is not UI or UX but the system's: it holds the record of the updates the software centre has already told about, and a reset that cleared it made old updates be announced again. The folder is named in the script; exception to rule 4.4 (11-exceptions) | 1, 5 |
+| D18 | No command touches the user's files. Of the user's settings only those of the Ubuntu session are touched (D68), and only by `--reset` (those that came with the look, D89) and `--uninstall` | 1, 5 |
+| D89 | `--reset` returns what the script brought to the state of the first install, and touches nothing else. Of the settings these are: each key that Ubuntu's defaults give a value, and every key below the folder of a settings list the look ships (the extensions'). Which they are is read from the look's own files at the reset; the script names no setting to clear and none to keep. Every other setting of the Ubuntu session stays: keyboard layouts, the software centre's records, the choice of light or dark style, the order of the applications. Owner's decision of 2026-12-15; replaces D85, whose reset cleared everything but one named folder and so took the keyboard layouts with it | 1, 3, 5 |
 | D59 | `--uninstall` removes everything the script installed. It touches neither the user's files nor anything the user installed | 1 |
 | D61 | After `--uninstall` the machine is back at Debian's default settings and look. Debian's settings were never changed (D68), so nothing has to be set back | 1 |
 | D39 | Ubuntu's files are brought up to date by hand, with `--update`. Version 1.0 has no hook and no timer | 1, 5 |
@@ -135,8 +135,9 @@ D76 and is no longer listed.
 | D50 | Licence: MIT. Ubuntu's files are not distributed by the project and keep their own licences | – |
 | D54 | The copyright line of the licence names the project's contributors as a group, not a person | – |
 | D53 | The project stayed on the local machine, without version control, until it was verified. It was published last, on 2026-12-12, as version 1.0, with a new history | – |
-| D87 | Version 1.0.1, of 2026-12-14, adds D85 and D86 to version 1.0. It is published as a commit of its own on top of version 1.0, with its own tag and release | – |
-| D88 | Version 1.0.2, of 2026-12-15, changes documents only: the README gives the commands that set the theme and the icon set by hand after the chosen style and accent colour, and a watcher that would do this by itself is refused (11-exceptions 11.7). The script is the one of version 1.0.1 with the new number | – |
+| D87 | Version 1.0.1, of 2026-12-14, adds D86 and a first change of `--reset` (later replaced by D89) to version 1.0. It is published as a commit of its own on top of version 1.0, with its own tag and release | – |
+| D88 | Version 1.0.2, of 2026-12-15, changes documents only: the README gives the commands that set the theme and the icon set by hand after the chosen style and accent colour, and Ubuntu's default beside every setting; a watcher that would do the first by itself is refused (11-exceptions 11.7) | – |
+| D90 | Version 1.0.3, of 2026-12-15, brings D89 | – |
 | D55 | The repository is public. Its address is <https://github.com/b1ack0p/ulook> and stands in the script's tables. (First decided as an account named after the project; changed at publication) | – |
 | D56 | The project and its command are named `ulook` | – |
 
@@ -149,7 +150,7 @@ Fixed by D14.
 | install (first run) | – | – | the look is installed | not touched |
 | install (repeated) | yes | yes | the same as `--update` | not touched |
 | `--update` | yes | yes | the look is whole and current | not touched |
-| `--reset` | yes | yes | the look as it was when first installed: every change made to what the script installed, the wallpaper included, is undone; the software centre's records stay (D85) | not touched |
+| `--reset` | yes | yes | the look as it was when first installed: every change made to what the script installed, the wallpaper included, is undone; every setting that did not come with the look stays (D89) | not touched |
 | `--uninstall` | – | – | everything the script installed is removed; Debian's default settings and look are back | not touched |
 | `--help` | – | – | usage is shown | not touched |
 
