@@ -1,4 +1,4 @@
-# ulook 1.0.6 — 7. Verification
+# ulook 1.0.7 — 7. Verification
 
 Index: [README.md](README.md).
 
@@ -102,6 +102,7 @@ and what was seen is in the project's record of the runs (7.7).
 | C44 | Icons of the Shell (D96). In the Ubuntu session the quick settings show Yaru's icons, in the light and the dark style; Debian's session has no overlay and shows GNOME's; the session starts without an error | D96, 5.4 | Passed on the three releases |
 | C45 | Quick lists (D71, D95). After an install or `--update` the library is there, and the dock reports nothing missing. An application that offers a quick list shows its entries in the menu of its dock icon. `--uninstall` removes the library again | D71, D95 | Passed on the three releases |
 | C46 | A run cut off while Debian's packages are being installed (D98): power cut in a first install and in an update, process killed. The names are still recorded; with a broken package manager the script ends and keeps them; after its repair an install or an update takes them over, and `--uninstall` leaves none of them | D98 | Passed: a first install cut off on the three releases, an update on sid, a killed process on Debian 13 |
+| C47 | No silent waiting (D100). Every run is timed on a terminal: whenever nothing new appears for two seconds or more, the last line names the work that is going on | D100 | Passed on the three releases: first install, `--update`, `--uninstall`; `--reset` on sid |
 
 ## 7.3 Where the checks run
 
@@ -125,7 +126,7 @@ State: Decided (D51).
 | Level | Where | What | Passed when |
 |---|---|---|---|
 | 1 | anywhere; no Debian and no network needed | syntax check and static analysis of the script; each function run against sample input written for the tests (a session entry, a Shell mode, defaults files, a release list, package lists in every known shape); every command with "yes", "no" and no terminal, the answers given through a terminal the test provides; a run answered with "no" leaves nothing behind | every test passes, without exception |
-| 2 | clean virtual machines: the matrix of 7.4 | checks C8 to C46 with the script; install, login, update, reset, uninstall; the variants | every check is recorded as a fact |
+| 2 | clean virtual machines: the matrix of 7.4 | checks C8 to C47 with the script; install, login, update, reset, uninstall; the variants | every check is recorded as a fact |
 | 3 | one real machine in daily use, last | install, login, daily use, update, uninstall | Debian's own session is the same before and after |
 
 The sample input holds no file of Ubuntu's (rule 3.3). Screenshots for
@@ -135,7 +136,7 @@ the README are taken at level 2 (D52).
 
 | Level | State |
 |---|---|
-| 1 | passed: 229 tests, syntax check and static analysis |
+| 1 | passed: 232 tests, syntax check and static analysis |
 | 2 | passed on Debian 13, the next release and sid, except C18. With the final script: the cycle of uninstall, install, `--update`, damage, repair, repeated run, `--reset`, uninstall and install ends with 0 at every step, and files, packages, package sources, Debian's settings database and the home folder are identical before the install and after the uninstall |
 | Comparison with real Ubuntu 25.04 and 26.10 | the files of the extensions, themes, fonts and wallpapers are identical, except the slide show of the wallpapers, whose paths are fitted since version 1.0.4 (D21), the icons that carry Debian's logo (D73) and the Shell's two style sheets of D79, which Debian has besides; the generic font names give the same fonts; of about 1350 settings values that both systems have, 13 differ, each explained (record, seventh run). Repeated with the published script against the kept records of the two Ubuntu installations (record, twenty-fourth run) |
 | 3 | one real machine, Debian 13: install, `--update` three times, daily use in the Ubuntu session, `--reset`, `--uninstall`. The Ubuntu session started by itself and the read-only checks passed. After `--reset` the session was at its first state. After `--uninstall` Debian's own session started by itself with its look and settings as before; its settings database was unchanged, by checksum, through all of it; nothing of the look is left outside the user's home folder |

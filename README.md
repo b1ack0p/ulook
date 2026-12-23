@@ -434,6 +434,10 @@ The script asks only for "yes" or "no". It asks for no data.
   missing or damaged, a Debian package that is missing, and every file
   of the look that was missing, changed or not its own, each with the
   note that it was put right.
+- While something takes time, its line shows "working..."; the result
+  then takes its place. The first run on a machine looks at several
+  Ubuntu releases to find the one that fits, later runs only at that one
+  and at new ones.
 - When there is nothing new to download or install, the run asks nothing.
 - When a run did not change the look, the machine is not restarted.
 - When a newer script exists, `--update` says so, shows the link and

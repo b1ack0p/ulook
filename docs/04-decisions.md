@@ -1,4 +1,4 @@
-# ulook 1.0.6 — 4. Decisions
+# ulook 1.0.7 — 4. Decisions
 
 Index: [README.md](README.md).
 
@@ -8,7 +8,7 @@ they are kept because the other documents refer to them. How a decision
 is carried out is described in [05-structure.md](05-structure.md) and
 [06-algorithm.md](06-algorithm.md).
 
-All decisions are made (D1 to D99). None is open. D27 was replaced by
+All decisions are made (D1 to D101). None is open. D27 was replaced by
 D76 and D85 by D89; they are no longer listed.
 
 ## 4.1 Decisions
@@ -100,6 +100,7 @@ D76 and D85 by D89; they are no longer listed.
 | D46 | The default answer is "no". Without a terminal the script does not ask and the answer counts as "no". No option answers in advance: the script always asks | 1 |
 | D47 | `--reset` and `--uninstall` ask in the same way | 5 |
 | D83 | Output. Every command shows the same things in the same order and in the same form: the command and the script's version; what was found on this system (distribution, kernel, processor type, desktop and its version, kind of the graphical session, login screen, whether the look is installed and from which Ubuntu release); then seven steps, each under an underlined heading (checking the system, choosing the Ubuntu release, state of the installed look, what will be done, downloading and verifying, building the look, applying); then the result. A step that has nothing to do in a command says so and is not left out. Each piece of work is one line with its status, and the packages are named with version and size. The Ubuntu release is stated with its reason: it is the newest official release built on the GNOME Shell of this Debian. `--help` shows the usage, the seven steps, this system and the note and warning; it reads only (06-algorithm 6.15) | 5, 6 |
+| D100 | No silent waiting. On a terminal the line of a piece of work appears when the work begins, with "working..." as its status, and the result takes its place. Every step that can take more than a moment has a line, each Ubuntu release that is looked at included. The log and an output that is not a terminal hold the finished line only | 5, 6 |
 | D84 | Diagnosis. A repeated install, `--update` and `--reset` name what is missing, damaged, out of date or not the script's, and say that it was put right: packages in the download cache, Debian packages the look needs, the paths outside the look's folder, and the files of the look. The files are found by comparing the newly built look with the installed one, file by file, before it is switched in. The repair itself stays the rebuild of D34 (06-algorithm 6.5.1) | 1, 5 |
 | D78 | A run that changed the system ends with a restart, after a countdown of 60 seconds: Enter restarts at once, Ctrl-C cancels, and when the time is up the machine restarts. What is announced and what counts as a change: D91; without a terminal nothing is restarted. The countdown is not a question of consent, so the default of D46 does not hold for it. | 5 |
 | D91 | The restart is announced before the question, so that a "yes" is given with the knowledge of it. It follows only when the look in use changed: a file of the look, the session entry, the drop-in or a rule file differs, a Debian package was installed, or a setting was cleared. A new copy of the script, a package put back into the download cache or a new date in the script's records alone does not restart the machine (06-algorithm 6.5.5) | 5, 6 |
@@ -147,6 +148,7 @@ D76 and D85 by D89; they are no longer listed.
 | D93 | Version 1.0.4 brings D91, D92 and D94 and corrects the faults found by the audit of 2026-12-23 | – |
 | D97 | Version 1.0.5 brings D95, D96, D98 and the new form of D71, and corrects the lists of what comes and what does not after a comparison with Ubuntu 25.04 and 26.10 | – |
 | D99 | Version 1.0.6 brings the new form of D40: before it, the script ended after it had replaced itself, and the user had to start it again | – |
+| D101 | Version 1.0.7 brings D100 | – |
 | D55 | The repository is public. Its address is <https://github.com/b1ack0p/ulook> and stands in the script's tables. (First decided as an account named after the project; changed at publication) | – |
 | D56 | The project and its command are named `ulook` | – |
 

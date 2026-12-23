@@ -799,11 +799,11 @@ KNOWN='LOOK=$T/none CACHE=$T/known/cache; dpkg-query() { printf 7.1; }
   released_series() { printf "d\tnewer\t2\t2999\nd\tfits\t1\t2999\n"; }
   read_lists() { echo "$1" >>"$T/known/read"; mkdir -p "$CACHE/apt/state/lists"; now=$1; }
   shell_version() { if [[ $now == newer ]]; then echo 8.0; else echo 7.0; fi; }'
-run "$KNOWN; choose_release"
+run "$KNOWN; choose_release" >/dev/null
 check "release: the first search reads each series" "$(tr '\n' ' ' <"$T/known/read")" "newer fits "
 : >"$T/known/read"
 check "release: a later search reads only the series that fits" \
-  "$(run "$KNOWN; choose_release; echo \$SERIES")$(tr '\n' ' ' <"$T/known/read")" "fitsfits "
+  "$(run "$KNOWN; choose_release >/dev/null; echo \$SERIES")$(tr '\n' ' ' <"$T/known/read")" "fitsfits "
 
 mkdir -p "$T/kept/look" "$T/kept/cache/debs"
 echo good >"$T/kept/cache/debs/p_1.deb"
@@ -944,6 +944,18 @@ check "icons: the session entry names their common folder, read from the resourc
 check "icons: a resource of style sheets is left alone" \
   "$(run "$ICONS; gresource() { echo /org/gnome/shell/theme/x.css; }; make_shell_icons; grep -c OVERLAYS \$STAGE/entry/sample.desktop")" 0
 rm -rf "$T/look.new/resources" "$T/look.new/entry/sample.desktop"
+
+# ---- 1.0.7: the work that is going on is shown (D100)
+
+check "progress: without a terminal only the finished line is shown" \
+  "$(run 'work Label done true' | od -c | grep -c '\\r')" 0
+if command -v script >/dev/null; then
+  live() { script -qec "bash -c 'source $SCRIPT; LOG=$T/none/log; $1'" /dev/null 2>&1 </dev/null; }
+  check "progress: on a terminal the label shows before the work is done" \
+    "$(live 'doing Label; echo; echo WORK; did done' | tr -d '\r' | tr -s ' ' | grep -n 'working\|WORK' | tr '\n' '|')" "1:Label working...|2:WORK|"
+  check "progress: the finished line takes its place, and the log holds it alone" \
+    "$(live "LOG=$T/live.log; : >\$LOG; doing Label; did done" | tr '\r' '\n' | grep -v '^ *$' | tail -n 1 | tr -s ' ')$(grep -c working "$T/live.log")" "Label done0"
+fi
 
 # A look with its paths, removed by a stand-in for the administrator.
 W=$T/gone

@@ -1,4 +1,4 @@
-# ulook 1.0.6 — 6. Algorithm
+# ulook 1.0.7 — 6. Algorithm
 
 Index: [README.md](README.md). State: decided; the checks of
 [07-verification.md](07-verification.md) have passed. This document describes what
@@ -399,9 +399,10 @@ Fixed by D45 to D47, D58 and D65.
 
 ## 6.15 What a run shows
 
-Fixed by D83 and D84. Every command shows the same parts in the same
+Fixed by D83, D84 and D100. Every command shows the same parts in the same
 order; headings are underlined; each piece of work is one line of
-label and status.
+label and status. On a terminal the line stands there from the
+beginning of the work, with "working..." in place of the status (D100).
 
 | # | Part | Install, first run | Repeated install, `--update` | `--reset` | `--uninstall` |
 |---|---|---|---|---|---|
@@ -409,12 +410,12 @@ label and status.
 | – | This system | yes | yes | yes | yes |
 | – | Note and warning (08-notices 8.2, short form) | yes | – | – | – |
 | 1 | Checking the system | each precondition of 6.2; the script's own version; whether a newer script exists | the same | the same | whether a look is installed |
-| 2 | Choosing the Ubuntu release | the release and its reason; the release notice where its support has ended | the same | the same | the release of the installed look |
+| 2 | Choosing the Ubuntu release | each Ubuntu release that is looked at, with its GNOME Shell; the release and its reason; the release notice where its support has ended | the same | the same | the release of the installed look |
 | 3 | State of the installed look | not installed | when and from which release it was installed; download cache; packages from Debian; paths outside the look's folder; extensions placed; each missing, damaged or out-of-date item by name | the same | every path, package and settings database that is there |
 | 4 | What will be done | packages to download with version, their size; Debian packages to install; where the look is written; the default session; the question | what is downloaded and installed, or that nothing is; the question when there is something | the same; then the settings to be cleared and the question | what is removed and what stays; the question |
 | 5 | Downloading and verifying | each downloaded package with version and size; the packages taken from the cache | the same | the same | nothing to do |
-| 6 | Building the look | Ubuntu's files, session entry, fonts, Debian's logo, extensions, settings lists, Shell mode and style sheets, wallpaper lists, compiled settings, AppArmor rules (D86), the checks of 6.8 | the same | the same | nothing to do |
-| 7 | Applying | packages from Debian; the look switched in; the paths outside it written | the comparison of 6.5.1 first; then the same | the same; then the settings cleared | each path and package removed or kept |
+| 6 | Building the look | Ubuntu's packages unpacked, Ubuntu's files, session entry, fonts, Debian's logo, extensions, settings lists, Shell mode and style sheets, wallpaper lists, compiled settings, AppArmor rules (D86), the checks of 6.8 | the same | the same | nothing to do |
+| 7 | Applying | packages from Debian; the look switched in; the paths outside it written; AppArmor rules loaded; cache tidied; on a first install the default session | the comparison of 6.5.1 first; then the same | the same; then the settings cleared | each path and package removed or kept |
 | – | Result | 6.4 step 12, with the numbers of downloaded, updated and repaired items | the same | the same | that the look was removed |
 
 | Part | Read from |

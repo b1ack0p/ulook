@@ -1,4 +1,4 @@
-# ulook 1.0.6 — 1. Rules
+# ulook 1.0.7 — 1. Rules
 
 Index: [README.md](README.md).
 

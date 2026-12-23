@@ -28,7 +28,7 @@ set -Eeuo pipefail
 
 # ---------------------------------------------------------------- 2. Tables
 
-VERSION=1.0.6
+VERSION=1.0.7
 NAME=ulook
 
 LOOK=/usr/local/share/$NAME
@@ -77,6 +77,7 @@ RESTART_CMD=(systemctl reboot)
 RESTART_HINT="sudo ${RESTART_CMD[*]}"
 GRAPHICAL_KINDS='^(wayland|x11)$'
 ROW_WIDTH=40
+LIVE_MAX=66
 ITEM_INDENT='  '
 LIST_MAX=20
 DIFF_ONLY='Only in '
@@ -225,6 +226,8 @@ ST_KEPT="kept"
 ST_CLEARED="cleared"
 ST_NOT_NEEDED="none needed"
 ST_UNREACHED="could not be looked for"
+ST_BACK="put back"
+ST_WORKING="working..."
 ST_NO_EARLIER="no earlier look"
 ST_AGAIN="%s, written again"
 ST_EXTRA="not $NAME's, removed"
@@ -241,6 +244,9 @@ MSG_C_SELF="Version of this script"
 MSG_C_NEWER="Newer $NAME"
 MSG_L_TOOLS="Keyring and release list, from Debian"
 MSG_L_LISTS="Ubuntu's signed package lists"
+MSG_L_SEARCH="Looking at Ubuntu %s (%s)"
+MSG_L_DEBIAN="Debian's package lists"
+MSG_L_PLAN="What the look needs"
 MSG_RELEASE="This Debian runs GNOME Shell %s. The look is taken from Ubuntu %s (%s),
 the newest official Ubuntu release built on the same GNOME Shell."
 MSG_RELEASE_KEPT="The look stays with Ubuntu %s (%s), the release of the installed look."
@@ -258,6 +264,7 @@ MSG_S_COUNT_MISSING="missing: %s"
 MSG_S_EXT="Extensions placed"
 MSG_S_DB="Settings of the Ubuntu session, user %s"
 MSG_F_CACHED="Packages taken from the cache: %s"
+MSG_B_UNPACK="Ubuntu's packages, unpacked"
 MSG_B_FILES="Ubuntu's files"
 MSG_B_ENTRY="Session entry"
 MSG_B_FONTS="Fonts"
@@ -276,6 +283,9 @@ MSG_A_DIFFER="differences: %s"
 MSG_A_UPDATED="replaced by the update, differences: %s"
 MSG_A_MORE="${ITEM_INDENT}and %s more"
 MSG_A_SWITCH="Look switched in"
+MSG_A_RULES="AppArmor rules, loaded"
+MSG_A_TIDY="Download cache, tidied"
+MSG_A_DEFAULT="Default session of user %s"
 MSG_A_PATHS="Session entry, drop-in and script copy"
 MSG_R_RELEASE="Ubuntu release"
 MSG_R_RELEASE_IS="%s (%s), GNOME Shell %s"
@@ -379,6 +389,7 @@ NEW_DEBS=()
 LEFT_DEBS=()
 TTY_WAS=""
 COMMAND=""
+LIVE=0
 declare -A CAND=()
 OFFLINE=0
 KEPT=0
@@ -403,6 +414,7 @@ say() {
   local text
   # shellcheck disable=SC2059
   text=$(printf "$@")
+  clear_live
   printf '%s\n' "$text"
   log "$text"
 }
@@ -428,8 +440,23 @@ row() {
 # Shows an indented label with its status.
 item() { row "$ITEM_INDENT$1" "$2"; }
 
-# Names the work that is going on, so that a failure can be shown at its label.
-doing() { CURRENT=$1; }
+# Names the work that is going on, so that a failure can be shown at its label; on a terminal the label shows at once.
+doing() {
+  local line
+  CURRENT=$1
+  [[ -t 1 ]] || return 0
+  clear_live
+  line=$(printf '%-*s %s' "$ROW_WIDTH" "${1:0:LIVE_MAX}" "$ST_WORKING")
+  printf '%s' "$line"
+  LIVE=${#line}
+}
+
+# Clears the line of the work that is going on, before anything else is shown.
+clear_live() {
+  ((LIVE)) && [[ -t 1 ]] || return 0
+  printf '\r%*s\r' "$LIVE" ''
+  LIVE=0
+}
 
 # Shows the label of the work that was going on, with its status.
 did() {
@@ -527,6 +554,7 @@ ask() {
     say "$MSG_NO_TTY"
     return 1
   fi
+  clear_live
   read -r -p "$1 [y/N] " reply
   [[ $reply == [yY] || $reply == [yY][eE][sS] ]]
 }
@@ -860,11 +888,14 @@ choose_release() {
   while IFS=$'\t' read -r _ series version eol; do
     got=$(awk -v s="$series" '$1 == s && $2 ~ /^[0-9]+$/ { v = $2 } END { print v }' "$known")
     if [[ -z $got || $got == "$want" ]]; then
+      doing "$(fmt "$MSG_L_SEARCH" "$version" "$series")"
       read_lists "$series" || {
+        did "$ST_UNREACHED"
         missed=1
         break
       }
       got=$(major_of "$(shell_version)")
+      did "$(fmt "$MSG_SYS_SHELL" "${got:-$MSG_SYS_UNKNOWN}")"
       grep -qxF "$series $got" "$known" || printf '%s %s\n' "$series" "$got" >>"$known"
     fi
     log "series $series: $SHELL_PKG $got"
@@ -929,28 +960,33 @@ EOF
 
 # After a "yes", has Debian's package manager read its lists anew, for the packages named.
 refresh_debian() {
+  CURRENT=""
   say "$MSG_ASK_REFRESH" "$1"
   need_consent "$MSG_Q_REFRESH"
+  doing "$MSG_L_DEBIAN"
   quiet apt-get "${APT_WAIT[@]}" update || die "$MSG_NO_NETWORK"
+  did "$ST_READ"
 }
 
 # Downloads the keyring and the release list from Debian and unpacks them in the cache; an installed look can go on with the copies of the last run.
 fetch_tools() {
   local pkg dir=$CACHE/tools
+  doing "$MSG_L_TOOLS"
   mkdir -p "$dir/debs"
   for_apt "$dir/debs"
   if ! (cd "$dir/debs" && rm -f ./*.deb && quiet apt-get download "${TOOL_PKGS[@]}"); then
     if [[ -f $dir/$KEYRING_FILE && -f $dir/$RELEASES_FILE && -d $LOOK ]]; then
-      row "$MSG_L_TOOLS" "$ST_FROM_CACHE"
+      did "$ST_FROM_CACHE"
       return
     fi
     refresh_debian "${TOOL_PKGS[*]}"
+    doing "$MSG_L_TOOLS"
     (cd "$dir/debs" && quiet apt-get download "${TOOL_PKGS[@]}") || die "$MSG_NO_NETWORK"
   fi
   for pkg in "$dir"/debs/*.deb; do
     dpkg-deb -x "$pkg" "$dir"
   done
-  row "$MSG_L_TOOLS" "$ST_READ"
+  did "$ST_READ"
 }
 
 # Writes the private apt's sources: the pockets of a series on the given archives.
@@ -1207,9 +1243,9 @@ install_debs() {
   for deb in "${NEW_DEBS[@]}"; do
     grep -qxF "deb=$deb" "$STAGE/state" || printf 'deb=%s\n' "$deb" >>"$STAGE/state"
   done
+  doing "$MSG_S_DEBS"
   # On the disk before the first package is: after a loss of power the next run finds the names here.
   sync "$STAGE/state" "$STAGE/$MARKER" "$STAGE" "${STAGE%/*}"
-  doing "$MSG_S_DEBS"
   quiet env DEBIAN_FRONTEND=noninteractive apt-get "${APT_WAIT[@]}" install -y --no-install-recommends "${DEBS[@]}" ||
     die "$MSG_DEB_FAILED" "${DEBS[*]}"
   did "$ST_INSTALLED"
@@ -1594,7 +1630,9 @@ rules_sum() { { cat "$APPARMOR_DIR"/*.d/"$NAME" 2>/dev/null || true; } | cksum; 
 # Has a running AppArmor read its profiles again, past its cache, which does not notice a rule file that was added or removed.
 reload_rules() {
   systemctl -q is-active "$APPARMOR_SERVICE" 2>/dev/null || return 0
+  doing "$MSG_A_RULES"
   quiet apparmor_parser --replace --skip-read-cache --write-cache -- "${APPARMOR_DIR%/*}" || true
+  did "$ST_DONE"
 }
 
 # Puts Debian's logo where the look's icons carry Ubuntu's: the applications button and the distributor's icons.
@@ -1788,8 +1826,9 @@ place() {
 compare_look() {
   local self=$1 entry=$2 unit=$3 line path pair updated=0 shown=0 inside=() outside=() rules=() missing changed
   SAME=0 REPAIRED=0
+  doing "$MSG_A_COMPARE"
   if [[ ! -d $LOOK ]]; then
-    row "$MSG_A_COMPARE" "$ST_NO_EARLIER"
+    did "$ST_NO_EARLIER"
     return 0
   fi
   SAME=1
@@ -1824,14 +1863,14 @@ compare_look() {
   done
   ((${#inside[@]} == 0)) || SAME=0
   if ((${#inside[@]} + ${#outside[@]} == 0)); then
-    row "$MSG_A_COMPARE" "$ST_SAME"
+    did "$ST_SAME"
     return 0
   fi
   if ((updated)); then
-    row "$MSG_A_COMPARE" "$(fmt "$MSG_A_UPDATED" "${#inside[@]}")"
+    did "$(fmt "$MSG_A_UPDATED" "${#inside[@]}")"
     inside=()
   else
-    row "$MSG_A_COMPARE" "$(fmt "$MSG_A_DIFFER" "$((${#inside[@]} + ${#outside[@]}))")"
+    did "$(fmt "$MSG_A_DIFFER" "$((${#inside[@]} + ${#outside[@]}))")"
   fi
   REPAIRED=$((${#inside[@]} + ${#outside[@]}))
   for pair in "${outside[@]}" "${inside[@]}"; do
@@ -1886,23 +1925,26 @@ activate() {
 offer_newer() {
   local file=$CACHE/version newer
   rm -f "$file"
+  doing "$MSG_C_NEWER"
   if ! quiet "$APT_HELPER" download-file "$VERSION_URL" "$file"; then
-    row "$MSG_C_NEWER" "$ST_UNREACHED"
+    did "$ST_UNREACHED"
     return 0
   fi
   newer=$(head -n 1 "$file" | tr -dc '0-9.')
   if ! dpkg --compare-versions "${newer:-0}" gt "$VERSION"; then
-    row "$MSG_C_NEWER" "$ST_NONE"
+    did "$ST_NONE"
     return 0
   fi
-  row "$MSG_C_NEWER" "$newer"
+  did "$newer"
   say "$MSG_NEWER" "$newer" "$VERSION" "$REPO_URL"
   ask "$MSG_Q_NEWER" || return 0
+  doing "$NAME $newer"
   rm -f "$CACHE/$NAME.new"
   quiet "$APT_HELPER" download-file "$SCRIPT_URL" "$CACHE/$NAME.new" || die "$MSG_NO_NETWORK"
   grep -qxF "VERSION=$newer" "$CACHE/$NAME.new" || die "$MSG_BAD_SCRIPT"
   quiet bash -n "$CACHE/$NAME.new" || die "$MSG_BAD_SCRIPT"
   install -D -m 755 "$CACHE/$NAME.new" "$SELF"
+  did "$ST_DOWNLOADED"
   say "$MSG_NEWER_DONE" "$newer"
   exec bash "$SELF" ${COMMAND:+"$COMMAND"}
 }
@@ -2197,9 +2239,7 @@ cmd_install() {
   fi
   if ((OFFLINE)); then row "$MSG_L_LISTS" "$ST_FROM_CACHE"; else row "$MSG_L_LISTS" "$ST_READ"; fi
   tell_release
-  plan_packages
-  plan_fetch
-  plan_debs
+  work "$MSG_L_PLAN" "$ST_FOUND" plan_packages plan_fetch plan_debs
   step 3
   look_state
   step 4
@@ -2211,8 +2251,8 @@ cmd_install() {
   step 5
   fetch_packages
   late_debs
-  unpack_packages
   step 6
+  work "$MSG_B_UNPACK" "$ST_DONE" unpack_packages
   work "$MSG_B_FILES" "$ST_DONE" build_look
   work "$MSG_B_ENTRY" "$ST_DONE" find_session make_entry
   work "$MSG_B_FONTS" "$ST_DONE" make_fonts
@@ -2231,8 +2271,12 @@ cmd_install() {
   step 7
   install_debs
   activate
-  tidy_cache
-  set_default
+  work "$MSG_A_TIDY" "$ST_DONE" tidy_cache
+  if [[ -n $DEFAULT_USER ]]; then
+    doing "$(fmt "$MSG_A_DEFAULT" "$DEFAULT_USER")"
+    set_default
+    if [[ $DEFAULT_DONE == no ]]; then did "$ST_FAILED"; else did "$ST_DONE"; fi
+  fi
   clear_settings
   summary
 }
@@ -2351,7 +2395,11 @@ cmd_uninstall() {
   ((CHANGED == 0)) || ending=$MSG_UNINSTALL_DONE
   before=$(state_get default_before)
   mapfile -t debs < <({ state_get deb; printf '%s\n' "${LEFT_DEBS[@]}"; } | grep . | sort -u)
-  ((${#debs[@]} == 0)) || dpkg_ok || die "$MSG_DPKG_BROKEN"
+  if ((${#debs[@]})); then
+    doing "$MSG_C_DPKG"
+    dpkg_ok || die "$MSG_DPKG_BROKEN"
+    did "$ST_OK"
+  fi
   sort_debs "${debs[@]}"
   step 2
   if [[ -n $(state_get series) ]]; then
@@ -2366,15 +2414,20 @@ cmd_uninstall() {
   say "$MSG_NOTHING"
   step 7
   remove_written
+  [[ $DEFAULT_DONE != back ]] || doing "$(fmt "$MSG_A_DEFAULT" "$DEFAULT_USER")"
   default_back "$before"
+  if [[ $DEFAULT_DONE == back ]]; then did "$ST_BACK"; elif [[ -n $CURRENT ]]; then did "$ST_FAILED"; fi
   LEFT_DEBS=()
+  ((${#GO[@]} == 0)) || doing "$MSG_S_DEBS"
   remove_debs || { status=$ST_KEPT; LEFT_DEBS=("${GO[@]}"); }
+  ((${#GO[@]} == 0)) || did "$status"
   for path in "${GO[@]}"; do item "$path" "$status"; done
   if [[ -e $db ]]; then
+    doing "$(fmt "$MSG_S_DB" "$user")"
     # A running settings service holds the values in memory and would write them all back with the next change.
     [[ ! -S $RUN_USER/$uid/bus || ! -f $LOOK/dconf/own ]] || change_dconf "$user" "$uid" reset -f / || true
     rm -f "$db"
-    row "$(fmt "$MSG_S_DB" "$user")" "$ST_REMOVED"
+    did "$ST_REMOVED"
   fi
   for path in "${OWN_DIRS[@]}"; do
     ! is_own "$path" || item "$path" "$ST_REMOVED"
