@@ -1,4 +1,4 @@
-# ulook 1.0.5 — 6. Algorithm
+# ulook 1.0.6 — 6. Algorithm
 
 Index: [README.md](README.md). State: decided; the checks of
 [07-verification.md](07-verification.md) have passed. This document describes what
@@ -181,7 +181,7 @@ written (D68).
 
 | Case | Behaviour |
 |---|---|
-| A newer script exists (D40) | checked first, in step 1, at install, `--update` and `--reset`. The script says so, shows the link and asks. On "yes" it downloads the newer script, puts it in place of the installed copy and ends; the user starts `ulook` again. On "no" it goes on |
+| A newer script exists (D40) | checked first, in step 1, at install, `--update` and `--reset`. The script says so, shows the link and asks. On "yes" it downloads the newer script, puts it in place of the installed copy, and the newer script takes the run over from the beginning, with the same command. No look has been touched until then. On "no" it goes on |
 | The script started is older than the installed copy | it changes nothing and says that the installed copy is to be used |
 | The downloaded script is not complete, or not of the announced version | it is not installed, and the run ends with an error |
 | `--update` without an installed look | acts as an install |
@@ -382,7 +382,7 @@ Fixed by D45 to D47, D58 and D65.
 | Install and `--update`, when the release's default terminal is not installed and was not declined before (D65, D92) | the terminal's name; that it is Debian's own package; that a "no" is remembered | Install this terminal? | the run goes on without it |
 | Install and `--update`, when the code of the extensions just downloaded uses a library that no extension package names and the machine lacks (D95) | the Debian packages to install | Continue? | the run ends; nothing has changed |
 | `--update`, newer Ubuntu packages or missing Debian packages | each package with installed and new version; download size; Debian packages to install | Apply these updates? | the installed look stays; the repair from the cache is still done. When the cache lacks one of the installed packages, the look is left as it is, the script says so and the run ends |
-| `--update`, newer script | installed and new version; link to the project's repository | Download and install it? | the installed script stays |
+| `--update`, newer script | installed and new version; link to the project's repository | Download and install it, and go on with it? | the installed script stays |
 | Any command, when a needed Debian package cannot be found (D58) | the package; that the lists are refreshed from Debian's own sources and that nothing is upgraded | Refresh Debian's package lists? | the run ends; nothing has changed |
 | `--reset` (D47) | the settings of the Ubuntu session to be cleared, with their present values, or that there are none; that Ubuntu's defaults come back for them; that every other setting, Debian's settings and the user's own files stay as they are (D68, D89) | Clear these settings? | nothing has changed |
 | `--uninstall` (D47) | every path to be removed; the Debian packages to be removed and those that stay; that the settings of the Ubuntu session are deleted and Debian's stay as they are (D61, D68); the user whose default session is put back (D62); the restart (D91) | Remove the look? | nothing has changed |

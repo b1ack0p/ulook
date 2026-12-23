@@ -1,4 +1,4 @@
-# ulook 1.0.5 — 4. Decisions
+# ulook 1.0.6 — 4. Decisions
 
 Index: [README.md](README.md).
 
@@ -8,7 +8,7 @@ they are kept because the other documents refer to them. How a decision
 is carried out is described in [05-structure.md](05-structure.md) and
 [06-algorithm.md](06-algorithm.md).
 
-All decisions are made (D1 to D98). None is open. D27 was replaced by
+All decisions are made (D1 to D99). None is open. D27 was replaced by
 D76 and D85 by D89; they are no longer listed.
 
 ## 4.1 Decisions
@@ -94,7 +94,7 @@ D76 and D85 by D89; they are no longer listed.
 | D59 | `--uninstall` removes everything the script installed. It touches neither the user's files nor anything the user installed | 1 |
 | D61 | After `--uninstall` the machine is back at Debian's default settings and look. Debian's settings were never changed (D68), so nothing has to be set back | 1 |
 | D39 | Ubuntu's files are brought up to date by hand, with `--update`. Version 1.0 has no hook and no timer | 1, 5 |
-| D40 | When a newer version of the script exists, the script says so, shows the link to the project's repository and asks. On "yes" it downloads and installs the newer script | 1, 6 |
+| D40 | When a newer version of the script exists, the script says so, shows the link to the project's repository and asks. On "yes" it downloads and installs the newer script, which goes on at once with the same command; its own questions follow as in every run | 1, 6 |
 | D49 | A newer script is downloaded from the project's repository only, over an encrypted connection. It is installed only when it is complete and of the announced version | 1 |
 | D45 | Before it installs, updates, resets or removes anything, the script shows what it is about to do and asks for consent with yes or no. At a first install the disclaimer is shown before the first step, as a short note and warning | 5, 6 |
 | D46 | The default answer is "no". Without a terminal the script does not ask and the answer counts as "no". No option answers in advance: the script always asks | 1 |
@@ -146,6 +146,7 @@ D76 and D85 by D89; they are no longer listed.
 | D90 | Version 1.0.3, of 2026-12-15, brings D89 | – |
 | D93 | Version 1.0.4 brings D91, D92 and D94 and corrects the faults found by the audit of 2026-12-23 | – |
 | D97 | Version 1.0.5 brings D95, D96, D98 and the new form of D71, and corrects the lists of what comes and what does not after a comparison with Ubuntu 25.04 and 26.10 | – |
+| D99 | Version 1.0.6 brings the new form of D40: before it, the script ended after it had replaced itself, and the user had to start it again | – |
 | D55 | The repository is public. Its address is <https://github.com/b1ack0p/ulook> and stands in the script's tables. (First decided as an account named after the project; changed at publication) | – |
 | D56 | The project and its command are named `ulook` | – |
 

@@ -28,7 +28,7 @@ set -Eeuo pipefail
 
 # ---------------------------------------------------------------- 2. Tables
 
-VERSION=1.0.5
+VERSION=1.0.6
 NAME=ulook
 
 LOOK=/usr/local/share/$NAME
@@ -327,8 +327,8 @@ MSG_PLAN_RESTART="If the run changes the look, the machine restarts at the end, 
 MSG_TERMINAL="Ubuntu's default terminal in this release is %s. It is not installed. Debian's own package of it can be installed. A \"no\" is remembered; the package can be installed later with apt."
 MSG_Q_TERMINAL="Install this terminal?"
 MSG_NEWER="A newer $NAME exists: %s (installed: %s). %s"
-MSG_Q_NEWER="Download and install it?"
-MSG_NEWER_DONE="The newer $NAME is installed. Start 'sudo $NAME' again."
+MSG_Q_NEWER="Download and install it, and go on with it?"
+MSG_NEWER_DONE="$NAME %s is installed and goes on from here."
 MSG_RESET_PLAN="These settings of the Ubuntu session of user %s came with the look and are cleared:
 %s
 Ubuntu's defaults come back for them. Every other setting, Debian's settings and your own files stay as they are."
@@ -378,6 +378,7 @@ LEFT=()
 NEW_DEBS=()
 LEFT_DEBS=()
 TTY_WAS=""
+COMMAND=""
 declare -A CAND=()
 OFFLINE=0
 KEPT=0
@@ -701,6 +702,7 @@ cleanup() {
 
 # Takes the lock and opens the log; what the run writes is readable by every user, whatever the caller's mask.
 begin() {
+  COMMAND=${1:-}
   ((EUID == 0)) || die "$MSG_NEED_ROOT" "${1:+ $1}"
   umask 022
   exec 9>"$LOCK"
@@ -1901,8 +1903,8 @@ offer_newer() {
   grep -qxF "VERSION=$newer" "$CACHE/$NAME.new" || die "$MSG_BAD_SCRIPT"
   quiet bash -n "$CACHE/$NAME.new" || die "$MSG_BAD_SCRIPT"
   install -D -m 755 "$CACHE/$NAME.new" "$SELF"
-  say "$MSG_NEWER_DONE"
-  exit 0
+  say "$MSG_NEWER_DONE" "$newer"
+  exec bash "$SELF" ${COMMAND:+"$COMMAND"}
 }
 
 # Stops when the installed copy is newer than the script started.

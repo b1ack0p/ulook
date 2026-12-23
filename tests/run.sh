@@ -831,6 +831,13 @@ check "signal: Ctrl-C takes back the Debian packages just installed" "$(interrup
 check "signal: a closed terminal does the same" "$(interrupted HUP :)" "129 1"
 check "signal: once the look is switched in the packages stay" "$(interrupted TERM 'mv $STAGE $LOOK')" "143 0"
 
+NEWER='VERSION=1.0 SELF=$T/kept/new-self CACHE=$T/kept APT_HELPER=fetch; ask() { return 0; }
+  fetch() { case $2 in "$VERSION_URL") echo 2.0 >"$3" ;; *) printf "VERSION=2.0\necho \"goes on: \$# \$*\"\n" >"$3" ;; esac; }'
+check "newer script: after a yes it is installed and goes on with the same command" \
+  "$(run "$NEWER; COMMAND=--reset; offer_newer; echo old" 2>&1 | tail -n 1)" "goes on: 1 --reset"
+check "newer script: without a command it goes on without one" \
+  "$(run "$NEWER; COMMAND=; offer_newer; echo old" 2>&1 | tail -n 1)" "goes on: 0 "
+rm -f "$T/kept/new-self"
 check "newer script: another version than the announced one is not installed" \
   "$(run 'CACHE=$T/kept/cache SELF=$T/kept/self; ask() { :; }; quiet() { case $4 in *version) echo 9.9 >"$4" ;; *) echo VERSION=9.8 >"$4" ;; esac; }
     offer_newer' >/dev/null 2>&1; echo "$?" "$([[ -e $T/kept/self ]] && echo there)")" "1 "

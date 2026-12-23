@@ -1,4 +1,4 @@
-# ulook 1.0.5 — 7. Verification
+# ulook 1.0.6 — 7. Verification
 
 Index: [README.md](README.md).
 
@@ -85,7 +85,7 @@ and what was seen is in the project's record of the runs (7.7).
 | C27 | On a Debian older than the oldest supported one, and on another processor type than the 64-bit PC, the script stops before it changes anything and says why | D12, D33, D38 | Passed for the Debian release; the processor type at level 1 only |
 | C28 | The keyring and the release list can be downloaded as Debian packages with the system's apt, unpacked in the cache and used from there, without being installed; a newer version in Debian is picked up at the next run | D48 | Passed |
 | C29 | The questions: Enter alone means "no"; without a terminal nothing is asked and nothing is changed; no option answers in advance; after "no" the system is unchanged | D45, D46, D47 | Passed |
-| C30 | apt's own downloader fetches a single file over an encrypted connection from the project's repository: the version number, and the newer script | D40, D49 | Passed: with an older script installed, the newer one is offered with its version and the repository's link; on "no" the installed script stays and the run goes on; on "yes" the script is downloaded, replaces the installed copy and is identical to the repository's; the downloaded file stays in the cache |
+| C30 | apt's own downloader fetches a single file over an encrypted connection from the project's repository: the version number, and the newer script | D40, D49 | Passed: with an older script installed, the newer one is offered with its version and the repository's link; on "no" the installed script stays and the run goes on; on "yes" the script is downloaded, replaces the installed copy and is identical to the repository's; the downloaded file stays in the cache. Since version 1.0.6 the newer script goes on by itself: tried on the three releases, with an update, a first install and `--reset` |
 | C31 | With a foreign file or folder at one of the script's paths, every command ends before any change and names the path; a staging folder left by an interrupted run is cleaned up | D57 | Passed |
 | C32 | With package lists that lack a needed package: the script asks, refreshes the lists only on "yes" and then goes on; on "no" nothing has changed. On a system that is not fully upgraded: it upgrades nothing, ends before any change and says what the user has to do. A second run started during a run ends at once; a run killed halfway leaves no lock | D58, D60 | Passed |
 | C33 | The common rules of 06-algorithm 6.5.3: each command without an installed look; an older script started beside a newer installed copy; `--reset` without a calling user; the exit status of every outcome; the log holds no user's values | 6.5.3 | Passed |
@@ -135,7 +135,7 @@ the README are taken at level 2 (D52).
 
 | Level | State |
 |---|---|
-| 1 | passed: 227 tests, syntax check and static analysis |
+| 1 | passed: 229 tests, syntax check and static analysis |
 | 2 | passed on Debian 13, the next release and sid, except C18. With the final script: the cycle of uninstall, install, `--update`, damage, repair, repeated run, `--reset`, uninstall and install ends with 0 at every step, and files, packages, package sources, Debian's settings database and the home folder are identical before the install and after the uninstall |
 | Comparison with real Ubuntu 25.04 and 26.10 | the files of the extensions, themes, fonts and wallpapers are identical, except the slide show of the wallpapers, whose paths are fitted since version 1.0.4 (D21), the icons that carry Debian's logo (D73) and the Shell's two style sheets of D79, which Debian has besides; the generic font names give the same fonts; of about 1350 settings values that both systems have, 13 differ, each explained (record, seventh run). Repeated with the published script against the kept records of the two Ubuntu installations (record, twenty-fourth run) |
 | 3 | one real machine, Debian 13: install, `--update` three times, daily use in the Ubuntu session, `--reset`, `--uninstall`. The Ubuntu session started by itself and the read-only checks passed. After `--reset` the session was at its first state. After `--uninstall` Debian's own session started by itself with its look and settings as before; its settings database was unchanged, by checksum, through all of it; nothing of the look is left outside the user's home folder |
