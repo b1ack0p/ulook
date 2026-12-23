@@ -27,6 +27,7 @@ call() {
     # shellcheck disable=SC1090
     source "$SCRIPT"
     LOOK=$T/look STAGE=$T/look.new OLD=$T/look.old CACHE=$T/cache LOG=$T/log
+    OWN_DIRS=("$LOOK" "$STAGE" "$OLD" "$CACHE")
     SYS_SHARE=$T/sys DATA_DIRS=$T/local:$T/sys SYS_SHELL_DIR=$T/sys/gnome-shell
     OS_RELEASE=$T/os-release APPARMOR_DIR=$T/apparmor
     "$@"
@@ -388,7 +389,7 @@ Exec=env SOME=value /usr/bin/gnome-session --session=sample
 TryExec=/usr/bin/gnome-session
 DesktopNames=sample;GNOME
 EOF
-entry() { run "find_session; make_entry; $1"; }
+entry() { rm -rf "$T/look.new/unit"; run "find_session; make_entry; $1"; }
 check "entry: the session's name is read from Ubuntu's entry" "$(entry 'echo $SESSION')" sample
 check "entry: the mode's name is read from Ubuntu's files" "$(entry 'echo $MODE')" samplemode
 check "entry: the three variables stand before Ubuntu's own command" \
@@ -420,17 +421,28 @@ check "wallpaper list: paths are fitted, nothing else changes" \
   "$(run 'make_wallpaper_lists; cat "$STAGE/share/$WALL_LIST_DIR/sample.xml"')" \
   "<wallpaper><filename>$T/look/share/backgrounds/a.png</filename></wallpaper>"
 
+printf '<file>%s/backgrounds/a.png</file>\n' "$T/sys" >"$T/look.new/share/backgrounds/show.xml"
+check "wallpaper list: the slide show a list names has its paths fitted" \
+  "$(run 'make_wallpaper_lists; cat "$STAGE/share/$WALL_DIR/show.xml"')" "<file>$T/look/share/backgrounds/a.png</file>"
+
 # ---------------------------------------------------------------- restart
 
 check "restart: without a terminal nothing is started and the command is named" \
   "$(run 'RESTART_CMD=(echo STARTED); restart' </dev/null | grep -cE 'STARTED|systemctl reboot')" 1
 if command -v script >/dev/null; then
   count() { script -qec "bash -c 'source $SCRIPT; LOG=$T/none/log; RESTART_WAIT=2; RESTART_CMD=(echo STARTED); restart'" /dev/null 2>&1 | tr -d '\r' | grep -cE "$1"; }
-  check "restart: starts when the time is up" "$(sleep 4 | count '^STARTED$')" 1
-  check "restart: Enter starts at once" "$( (sleep 1; echo; sleep 1) | count '^STARTED$')" 1
-  check "restart: Ctrl-C cancels" "$( (sleep 1; printf '\003'; sleep 1) | count '^STARTED$')" 0
-  check "restart: a cancelled restart names the command" "$( (sleep 1; printf '\003'; sleep 1) | count 'systemctl reboot')" 1
-  check "restart: keys typed earlier are not the answer" "$( (echo; sleep 1; printf '\003'; sleep 1) | count '^STARTED$')" 0
+  # Each waits for a countdown of its own, so they run side by side.
+  (sleep 4 | count '^STARTED$' >"$T/restart.1") &
+  ( (sleep 1; echo; sleep 1) | count '^STARTED$' >"$T/restart.2") &
+  ( (sleep 1; printf '\003'; sleep 1) | count '^STARTED$' >"$T/restart.3") &
+  ( (sleep 1; printf '\003'; sleep 1) | count 'systemctl reboot' >"$T/restart.4") &
+  ( (echo; sleep 1; printf '\003'; sleep 1) | count '^STARTED$' >"$T/restart.5") &
+  wait
+  check "restart: starts when the time is up" "$(<"$T/restart.1")" 1
+  check "restart: Enter starts at once" "$(<"$T/restart.2")" 1
+  check "restart: Ctrl-C cancels" "$(<"$T/restart.3")" 0
+  check "restart: a cancelled restart names the command" "$(<"$T/restart.4")" 1
+  check "restart: keys typed earlier are not the answer" "$(<"$T/restart.5")" 0
 fi
 
 L=$T/change
@@ -442,22 +454,25 @@ for d in look new; do
   printf 'version=1\ndate=%s\npkg=a 1\n' "$d" >"$L/$d/state"
 done
 printf 'path\n' >"$L/look/manifest"
-# Prints 0 when the rebuilt look counts as the same, after one change to a copy of the sample.
-same() {
+# Compares the rebuilt look with a copy of the sample after one change to it, then runs the code given.
+compared() {
   rm -rf "$L/try" && cp -a "$L" "$T/try" && mv "$T/try" "$L/try"
   printf 'entry\n' >"$L/try/out/entry"
   cp -a "$L/try/look/unit" "$L/try/out/unit"
   printf 'self\n' | tee "$L/try/out/self" >"$L/try/out/started"
   (cd "$L/try" && eval "$1")
   run "LOOK=$L/try/look STAGE=$L/try/new SESSION=sample SELF=$L/try/out/self
-    compare_look $L/try/out/started $L/try/out/entry $L/try/out/unit >/dev/null; echo \$((1 - SAME))"
+    compare_look $L/try/out/started $L/try/out/entry $L/try/out/unit; $2"
 }
+# Prints 0 when the rebuilt look counts as the same.
+same() { compared "$1" 'echo $((1 - SAME))' | tail -n 1; }
 check "change: an identical rebuild is no change, whatever its date" "$(same :)" 0
 check "change: another file of the look is a change" "$(same 'echo x >new/entry/sample.desktop')" 1
 check "change: a file that is gone is a change" "$(same 'rm new/unit/a.conf')" 1
-check "change: another package version is a change" "$(same 'echo "pkg=b 2" >>new/state')" 1
+check "change: another state file alone is no change" "$(same 'echo "pkg=b 2" >>new/state; echo "ended=1" >>new/state')" 0
 check "change: a session entry that differs outside the look is a change" "$(same 'echo x >out/entry')" 1
-check "change: another script copy is a change" "$(same 'echo x >out/started')" 1
+check "change: another script copy alone is no change of the look" "$(same 'echo x >out/started')" 0
+check "change: another script copy does not hide a change" "$(same 'echo x >out/started; echo x >out/entry')" 1
 check "change: a missing drop-in is a change" "$(same 'rm -rf out/unit')" 1
 check "change: no installed look is a change" "$(same 'rm -rf look')" 1
 
@@ -479,17 +494,8 @@ check "output: the note and warning are one short text" "$(run 'printf "%s\n" "$
 check "help: shows this system without writing" "$("$SCRIPT" --help | grep -c '^This system$')" 1
 check "help: names the seven steps" "$("$SCRIPT" --help | grep -cE '^[1-7]\. ')" 7
 
-# Prints what the comparison shows after one change to a copy of the sample.
-differ() {
-  rm -rf "$L/try" && cp -a "$L" "$T/try" && mv "$T/try" "$L/try"
-  printf 'entry\n' >"$L/try/out/entry"
-  cp -a "$L/try/look/unit" "$L/try/out/unit"
-  printf 'self\n' | tee "$L/try/out/self" >"$L/try/out/started"
-  (cd "$L/try" && eval "$1")
-  run "LOOK=$L/try/look STAGE=$L/try/new SESSION=sample SELF=$L/try/out/self
-    compare_look $L/try/out/started $L/try/out/entry $L/try/out/unit; echo \"repaired \$REPAIRED\"" |
-    tr -s ' ' | sed "s|$L/try/||" | tr '\n' '|'
-}
+# Prints what the comparison shows.
+differ() { compared "$1" 'echo "repaired $REPAIRED"' | tr -s ' ' | sed "s|$L/try/||" | tr '\n' '|'; }
 check "compare: an identical rebuild shows nothing to repair" "$(differ :)" \
   "Installed look against the new build identical|repaired 0|"
 check "compare: a file that was changed is named" "$(differ 'echo x >look/unit/a.conf')" \
@@ -710,6 +716,15 @@ if command -v dconf >/dev/null; then
     "[org/sample/desk] scheme='dark' [org/sample/dockyard] shelf=2 [org/sample/keys] sources=[('xkb', 'tr')] [org/sample/list:/:id] name='mine' [org/sample/store] stamp=int64 7 "
   check "reset: nothing is left beside the database" "$(find "$R/.config/dconf" -type f | wc -l)" 1
   check "reset: a second reset finds nothing to clear" "$(run "$RESET; $SHOWN" | grep -c .)" 0
+  # A service that answers only at the given try; the database has to stay out of the script's hands.
+  LATE="$RESET; mkdir -p \"\$T/late/1\"; RUN_USER=\$T/late RESET_UID=1 RESET_PATHS=(/a) SHORTCUTS=
+    python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' \"\$T/late/1/bus\"
+    sync() { echo sync >>\"\$T/late/asked\"; }; rebuild_settings() { echo rebuilt >>\"\$T/late/asked\"; }
+    user_dconf() { echo ask >>\"\$T/late/asked\"; ((\$(grep -c ask \"\$T/late/asked\") >= ANSWER)); }"
+  check "reset: a settings service that answers late is asked again, after the disk has caught up" \
+    "$(run "$LATE; ANSWER=3; (clear_settings) >/dev/null 2>&1 && echo cleared; tr '\n' ' ' <\"\$T/late/asked\"; command rm -rf \"\$T/late\"" | tr '\n' ' ')" "cleared sync ask ask ask "
+  check "reset: a settings service that does not answer ends the run; its database is not written behind it" \
+    "$(run "$LATE; ANSWER=9; (clear_settings) >/dev/null 2>&1 || echo ended; tr '\n' ' ' <\"\$T/late/asked\"; command rm -rf \"\$T/late\"" | tr '\n' ' ')" "ended sync ask ask ask "
   check "reset: with nothing to clear the database is left alone" \
     "$(run "$RESET; before=\$(cksum <\"\$RESET_HOME/.config/dconf/ulook\"); reset_consent >/dev/null; clear_settings >/dev/null 2>&1; [[ \$before == \$(cksum <\"\$RESET_HOME/.config/dconf/ulook\") ]]; echo \$?")" 0
 fi
@@ -748,6 +763,132 @@ check "AppArmor: without its shared rule files no rule is written" \
   "$(run "$AA; STAGE=\$T/aa/none; APPARMOR_DIR=\$T/none; make_rules; rule_paths \"\$STAGE\" | wc -l")" 0
 check "AppArmor: without its tool no rule is written" \
   "$(run "$AA; STAGE=\$T/aa/tool; command() { [[ \$2 != apparmor_parser ]] && builtin command \"\$@\"; }; make_rules; rule_paths \"\$STAGE\" | wc -l")" 0
+
+# ----------------------------------------------------------------- 1.0.4
+
+check "version: the script and the VERSION file agree" "$(run 'echo $VERSION')" "$(<"$HERE/../VERSION")"
+
+# Prints what the space check says with the given free space, on one file system or on two.
+space() { run "df() { case \$1 in *avail) printf 'Avail\n%s\n' $1M ;; *) printf 'x\n%s\n' \"\$([[ $2 == one ]] && echo a || echo \"\$3\")\" ;; esac; }
+  mkdir -p \$LOOK \$CACHE; du() { echo '$3 x'| tr ' ' '\t'; }; (check_space) >/dev/null 2>&1 && echo 0 || echo 1"; }
+check "space: one file system has to hold the look and the cache" "$(space 1000 one 0)" 1
+check "space: with enough for both the run goes on" "$(space 1450 one 0)" 0
+check "space: what the cache holds already counts" "$(space 1000 one 500)" 0
+check "space: a full cache asks for nothing more" "$(space 550 one 2000)" 0
+check "space: two file systems are looked at one by one" "$(space 1000 two 0)" 0
+
+mkdir -p "$T/aged/look" "$T/aged/cache/tools/usr/share/keyrings" "$T/aged/cache/tools/usr/share/distro-info"
+: >"$T/aged/cache/tools/usr/share/keyrings/ubuntu-archive-keyring.gpg"
+: >"$T/aged/cache/tools/usr/share/distro-info/ubuntu.csv"
+AGED='LOOK=$T/aged/look CACHE=$T/aged/cache; for_apt() { :; }; apt-get() { return 100; }'
+check "tools: when Debian does not give them, an installed look uses the last copies and is not offline" \
+  "$(run "$AGED; fetch_tools >/dev/null; echo \$OFFLINE")" 0
+check "tools: without a look the script asks to refresh Debian's lists" \
+  "$(run "$AGED; LOOK=\$T/none; fetch_tools" </dev/null >/dev/null 2>&1; echo $?)" 3
+
+mkdir -p "$T/known/cache/apt/state/lists"
+KNOWN='LOOK=$T/none CACHE=$T/known/cache; dpkg-query() { printf 7.1; }
+  released_series() { printf "d\tnewer\t2\t2999\nd\tfits\t1\t2999\n"; }
+  read_lists() { echo "$1" >>"$T/known/read"; mkdir -p "$CACHE/apt/state/lists"; now=$1; }
+  shell_version() { if [[ $now == newer ]]; then echo 8.0; else echo 7.0; fi; }'
+run "$KNOWN; choose_release"
+check "release: the first search reads each series" "$(tr '\n' ' ' <"$T/known/read")" "newer fits "
+: >"$T/known/read"
+check "release: a later search reads only the series that fits" \
+  "$(run "$KNOWN; choose_release; echo \$SERIES")$(tr '\n' ' ' <"$T/known/read")" "fitsfits "
+
+mkdir -p "$T/kept/look" "$T/kept/cache/debs"
+echo good >"$T/kept/cache/debs/p_1.deb"
+printf 'pkg=p 1 x/p_1.deb 5 sha256:%s\n' "$(sha256sum <"$T/kept/cache/debs/p_1.deb" | cut -d' ' -f1)" >"$T/kept/look/state"
+KEEP='LOOK=$T/kept/look CACHE=$T/kept/cache; keep_installed; fetch_packages'
+check "declined update: the installed versions come from the cache" "$(run "$KEEP" >/dev/null 2>&1; echo $?)" 0
+echo bad >"$T/kept/cache/debs/p_1.deb"
+check "declined update: with a damaged cache the look is left as it is, without an error" "$(run "$KEEP" >/dev/null 2>&1; echo $?)" 3
+: >"$T/kept/cache/debs/old_1.deb"
+mkdir -p "$T/kept/cache/unpack/p"
+run 'CACHE=$T/kept/cache PKGS=(p) CAND=([p]="1 x/p_1.deb 5 z"); tidy_cache'
+check "cache: unpacked files and unused packages go, used ones stay" \
+  "$(cd "$T/kept/cache" && find . -mindepth 1 | sort | tr '\n' ' ')" "./debs ./debs/p_1.deb "
+
+# Ends a run by a signal while its Debian packages are not yet recorded in the look; prints the status and what was removed.
+interrupted() {
+  mkdir -p "$T/sig/look.new" "$T/sig/unpack" && : >"$T/sig/look.new/.ulook" && : >"$T/sig/look.new/state"
+  run "LOOK=\$T/sig/look STAGE=\$T/sig/look.new OLD=\$T/sig/look.old CACHE=\$T/sig/none LOCK=\$T/sig/lock NEW_DEBS=(lib)
+    installed() { :; }; removal_of() { echo lib; }; apt-get() { echo \"\$*\" >\$T/sig/removed; }; ((EUID == 0)) || eval \"\$(declare -f begin | sed '/EUID == 0/d')\"
+    begin; $2; kill -$1 \$BASHPID; sleep 2; echo went-on" >/dev/null 2>&1
+  echo "$? $(cat "$T/sig/removed" 2>/dev/null | grep -c 'remove -y lib')"
+  rm -rf "$T/sig"
+}
+check "signal: Ctrl-C takes back the Debian packages just installed" "$(interrupted INT :)" "130 1"
+check "signal: a closed terminal does the same" "$(interrupted HUP :)" "129 1"
+check "signal: once the look is switched in the packages stay" "$(interrupted TERM 'mv $STAGE $LOOK')" "143 0"
+
+check "newer script: another version than the announced one is not installed" \
+  "$(run 'CACHE=$T/kept/cache SELF=$T/kept/self; ask() { :; }; quiet() { case $4 in *version) echo 9.9 >"$4" ;; *) echo VERSION=9.8 >"$4" ;; esac; }
+    offer_newer' >/dev/null 2>&1; echo "$?" "$([[ -e $T/kept/self ]] && echo there)")" "1 "
+
+check "packages: a failure of apt is named as one" \
+  "$(run 'GO=(lib) STAY=(); apt-get() { return 1; }; remove_debs || echo 1' | tr '\n' ' ')" \
+  "Debian's package manager could not remove these packages; they stay: lib 1 "
+
+printf 'no_terminal=term\n' >"$T/kept/look/state"
+ASK='LOOK=$T/kept/look DEBS=(); ask() { echo asked; return 1; }'
+check "terminal: a remembered no is not asked again" "$(run "$ASK; WANT_TERMINAL=term; offer_terminal; echo \$NO_TERMINAL")" term
+check "terminal: another terminal is asked about" "$(run "$ASK; WANT_TERMINAL=other; offer_terminal" </dev/null | grep -c asked)" 1
+check "terminal: without a terminal to answer on, no is not remembered" \
+  "$(run "$ASK; WANT_TERMINAL=other; offer_terminal >/dev/null; echo \"[\$NO_TERMINAL]\"" </dev/null)" "[]"
+
+if command -v dconf >/dev/null; then
+  dconf compile "$R/.config/dconf/ulook" "$R/src"
+  check "reset: when the settings cannot be read again, none is lost" \
+    "$(run "$RESET; before=\$(cksum <\"\$RESET_HOME/.config/dconf/ulook\"); RESET_PATHS=(/org/sample/desk/theme); user_dconf() { return 1; }
+      (rebuild_settings) >/dev/null 2>&1 || echo 1; [[ \$before == \$(cksum <\"\$RESET_HOME/.config/dconf/ulook\") ]] && echo 0" | tr '\n' ' ')" "1 0 "
+fi
+
+check "no matching release: the remaining steps are shown, and that the look stays" \
+  "$(run 'LOOK=$T/kept/look SHELL_MAJOR=9; keep_look' | grep -cE '^([3-7]\. |Nothing to do|No official Ubuntu release)')" 10
+
+# The list of custom shortcuts at a reset: the user's own stay, the look's own comes back (D94).
+if command -v dconf >/dev/null; then
+  Q=$T/short
+  mkdir -p "$Q/look/dconf/defaults.d" "$Q/look/share/glib-2.0/schemas" "$Q/src" "$Q/.config/dconf"
+  printf 'user-db:ulook\n' >"$Q/look/dconf/own"
+  printf "[s]\ncustom-keybindings=['/s/custom-keybindings/ulook/']\n\n[s/custom-keybindings/ulook]\nbinding='a'\n" >"$Q/look/dconf/defaults.d/00"
+  # Resets a database with the given list; prints what is left of it.
+  short() {
+    printf "[s]\ncustom-keybindings=%s\n\n[s/custom-keybindings/custom0]\nbinding='mine'\n\n[s/custom-keybindings/ulook]\nbinding='b'\n" "$1" >"$Q/src/db"
+    dconf compile "$Q/.config/dconf/ulook" "$Q/src"
+    run "${RESET//reset/short}; reset_consent >/dev/null; clear_settings >/dev/null; user_dconf u 0 dump /" | grep . | tr '\n' ' '
+  }
+  OWN="[s/custom-keybindings/custom0] binding='mine' "
+  check "shortcuts: the user's own stay in the list, the look's returns to its first state" \
+    "$(short "['/s/custom-keybindings/ulook/', '/s/custom-keybindings/custom0/']")" \
+    "[s] custom-keybindings=['/s/custom-keybindings/ulook/', '/s/custom-keybindings/custom0/'] $OWN"
+  check "shortcuts: the look's own, removed by the user, comes back beside them" \
+    "$(short "['/s/custom-keybindings/custom0/']")" \
+    "[s] custom-keybindings=['/s/custom-keybindings/ulook/', '/s/custom-keybindings/custom0/'] $OWN"
+  check "shortcuts: a list without any of the user's is cleared" "$(short '@as []')" "$OWN"
+fi
+
+# A look with its paths, removed by a stand-in for the administrator.
+W=$T/gone
+mkdir -p "$W/look" "$W/cache" "$W/out/made" "$W/home/.config/dconf"
+touch "$W/look/.ulook" "$W/cache/.ulook" "$W/out/made/unit" "$W/out/entry" "$W/out/foreign" "$W/home/.config/dconf/ulook" "$W/home/.config/dconf/user"
+printf '%s\n' "$W/out/made/" "$W/out/made/unit" "$W/out/entry" >"$W/look/manifest"
+printf 'series=s\nrelease=1\nshell_major=1\n' >"$W/look/state"
+GONE='LOOK=$T/gone/look STAGE=$T/gone/new OLD=$T/gone/old CACHE=$T/gone/cache LOG=$T/gone/log LOCK=$T/gone/lock
+  OWN_DIRS=("$LOOK" "$STAGE" "$OLD" "$CACHE"); system_info() { :; }; restart() { echo RESTART; }; calling_user() { echo "u 1 $T/gone/home"; }'
+check "uninstall: a no changes nothing" "$(run "$GONE; need_consent() { exit 3; }; cmd_uninstall" >/dev/null; echo "$? $([[ -e $W/look && -e $W/out/entry ]] && echo there)")" "3 there"
+run "$GONE; need_consent() { :; }; cmd_uninstall" >"$T/gone.txt"
+check "uninstall: the session entry goes first, the restart was announced and follows" \
+  "$(grep -E 'removed$|RESTART|machine restarts' "$T/gone.txt" | sed "s|$W||g; s/  */ /g" | sed -n '1s/ at the end.*//p; 2p; $p' | tr '\n' '|')" \
+  "If the run changes the look, the machine restarts| /out/entry removed|RESTART|"
+check "uninstall: a running settings service is emptied before its file is removed" \
+  "$(mkdir -p "$W/look/dconf" "$W/run/1" && touch "$W/look/.ulook" "$W/look/dconf/own" "$W/home/.config/dconf/ulook"
+    python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$W/run/1/bus"
+    run "$GONE; RUN_USER=\$T/gone/run; need_consent() { :; }; user_dconf() { [[ -e \$T/gone/home/.config/dconf/ulook ]] && echo \"\$*\" >\$T/gone.reset; }; cmd_uninstall" >/dev/null
+    cat "$T/gone.reset"; [[ -e $W/home/.config/dconf/ulook ]] && echo left; rm -rf "$W/run")" "u 1 reset -f /"
+check "uninstall: only what the script wrote is gone" "$(cd "$W" && find . -type f | sort | tr '\n' ' ')" "./home/.config/dconf/user ./out/foreign "
 
 # ----------------------------------------------------------------- result
 

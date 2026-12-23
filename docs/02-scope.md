@@ -1,4 +1,4 @@
-# ulook 1.0.3 — 2. Scope
+# ulook 1.0.4 — 2. Scope
 
 Index: [README.md](README.md).
 
@@ -100,7 +100,7 @@ README states this section in full (10-readme-plan, section 3).
 | Processor type | 64-bit PC (amd64) | D33 |
 | Users | every user of the machine | the Ubuntu session is offered to all and is the default session of the user who installs (D62); `--reset` acts for the user who runs it |
 | Languages | every language | Ubuntu's files are used as shipped |
-| Needed | a terminal, to answer the script's questions; administrator rights; a network connection for install and update; free disk space (the script asks for 950 MB below `/usr/local` and 800 MB below `/var/cache`; measured: about 450 MB for the look and about 700 MB for the download cache) | – |
+| Needed | a terminal, to answer the script's questions; administrator rights; a network connection for install and update; free disk space (the script asks for 550 MB below `/usr/local` and 900 MB below `/var/cache`, together when one file system holds both, less what the cache already holds; measured: about 450 MB for the look and, once a run has ended, about 260 to 300 MB for the download cache, which takes about 700 MB while the look is built) | – |
 
 ### Not supported
 

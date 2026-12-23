@@ -1,4 +1,4 @@
-# ulook 1.0.3 — 11. Exceptions
+# ulook 1.0.4 — 11. Exceptions
 
 Index: [README.md](README.md). State: Decided (D80).
 
@@ -13,7 +13,7 @@ the rule, the reason and the decision. The rules are in
 |---|---|
 | Limits | rule 1 (do not break Debian) and rule 2 (no snap, no Flatpak, no Canonical service) take no exception |
 | Principles | an exception to rule 3, 4 or 5 is allowed when it breaks neither Debian nor an important rule or decision, and when it brings a part of Ubuntu's look that cannot come otherwise |
-| Reach | what an exception writes stays inside the look's folder and the Ubuntu session. Debian's own session never sees it |
+| Reach | what an exception writes stays inside the look's folder and the Ubuntu session. Debian's own session never sees it. The one exception are the AppArmor rule files (11.4), which the system reads for every session |
 | Values | an exception does not bring a value of the script's own where Ubuntu's files hold one: keys, colours and names are still read from Ubuntu's files at run time |
 | Record | each exception is a decision, is listed here and in the README, and its code stands in the script's section for exceptions (06-algorithm 6.1) |
 | Honesty | an exception is named as one wherever the project describes itself (rule 6) |
@@ -22,7 +22,7 @@ the rule, the reason and the decision. The rules are in
 
 | # | Rule | What the rule says | Exception | Why | Decision |
 |---|---|---|---|---|---|
-| 1 | 3.6 | Ubuntu's files are used as they are | Copies with a path fitted: the session entry, the Shell mode, the wallpaper lists, the values that name a file, and the font configuration files of Ubuntu's font packages. Ubuntu's files name paths below `/usr/share`, where the script may not write. In the Shell mode, the keys that name a resource file Debian's Shell cannot load and the extensions that were not placed are removed as well. Nothing else in these files is changed | rule 1 comes first: nothing is written outside `/usr/local` | D21, D76 |
+| 1 | 3.6 | Ubuntu's files are used as they are | Copies with a path fitted: the session entry, the Shell mode, the wallpaper lists and the slide shows they name, the values that name a file, and the font configuration files of Ubuntu's font packages. Ubuntu's files name paths below `/usr/share`, where the script may not write. In the Shell mode, the keys that name a resource file Debian's Shell cannot load and the extensions that were not placed are removed as well. Nothing else in these files is changed | rule 1 comes first: nothing is written outside `/usr/local` | D21, D76 |
 | 2 | 3.6 | no setting is written for this project to complete the look | The terminal's colours. Ubuntu colours its terminal inside its own terminal program or through names only that program knows. The colours are read from Ubuntu's files and written as default values of the first profile of Debian's terminal | without it the terminal, a part every user sees, keeps Debian's colours | D72, D75 |
 | 3 | 3.6 | the same | The terminal's shortcut. In Ubuntu the keys that open the terminal are a default inside the settings daemon, and Debian's daemon has no such key. The keys and the shortcut's name are read from Ubuntu's settings list of the daemon, the command from the application entry in Ubuntu's terminal package, and they are written as one default entry in the list of user shortcuts that Debian's daemon has. When Ubuntu's terminal is not on the machine, the command is that of Debian's default terminal | a shortcut that users of Ubuntu expect; it lives only in the Ubuntu session | D81 |
 | 4 | 3.7 | a part that Ubuntu's files cannot supply is missing; nothing is put in its place | Debian's logo. Where the look's icons carry Ubuntu's logo (the dock's applications button, the icons named after the distributor), the logo that Debian's own `desktop-base` package ships stands in its place. These are the only files of the look that are not Ubuntu's | the system is Debian, and its logo is Debian's | D8, D73 |
@@ -50,9 +50,9 @@ part.
 | # | Statement | Exception | Decision |
 |---|---|---|---|
 | 1 | Logos and artwork stay Debian's (D8) | Ubuntu's wallpapers are taken, and the default wallpaper of the Ubuntu session is Ubuntu's | D9 |
-| 2 | The default answer to every question is "no" (D46) | The countdown before the restart is not a question of consent: when the time is up, the machine restarts. Ctrl-C cancels it | D78 |
+| 2 | The default answer to every question is "no" (D46) | The countdown before the restart is not a question of consent: when the time is up, the machine restarts. Ctrl-C cancels it. It is announced before the question | D78, D91 |
 | 3 | The script never changes what the login screen remembers for a user (README, section 23) | A first install makes the Ubuntu session the default session of the user who installs, and `--uninstall` puts back what was there | D62 |
-| 4 | Nothing is written to `/etc` (05-structure 5.2) | AppArmor rule files in the additions folders of AppArmor's shared rule files, so that confined programs can read the look's folder and the Ubuntu session's settings. AppArmor reads rules from `/etc` only. The files are new ones in folders made for additions; no file of Debian's is changed, the rules only add read access, AppArmor's tool checks them first, and `--uninstall` removes them | D86 |
+| 4 | Nothing is written to `/etc` (05-structure 5.2) | AppArmor rule files in the additions folders of AppArmor's shared rule files, so that confined programs can read the look's folder and the Ubuntu session's settings. AppArmor reads rules from `/etc` only. The files are new ones in folders made for additions; no file of Debian's is changed, the rules only add access: reading the look's folder, and the use of the Ubuntu session's settings database as Debian's own rules give it for Debian's, writing in the runtime folder included. AppArmor's tool checks them first, and `--uninstall` removes them | D86 |
 
 ## 11.5 Close to an exception, and not one
 

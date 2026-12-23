@@ -28,13 +28,14 @@ set -Eeuo pipefail
 
 # ---------------------------------------------------------------- 2. Tables
 
-VERSION=1.0.3
+VERSION=1.0.4
 NAME=ulook
 
 LOOK=/usr/local/share/$NAME
 STAGE=$LOOK.new
 OLD=$LOOK.old
 CACHE=/var/cache/$NAME
+OWN_DIRS=("$LOOK" "$STAGE" "$OLD" "$CACHE")
 LOG=/var/log/$NAME.log
 LOCK=/run/lock/$NAME.lock
 SELF=/usr/local/sbin/$NAME
@@ -66,8 +67,8 @@ USER_DB_DIR=.config/dconf
 
 OLDEST_DEBIAN=13
 ARCH=amd64
-SPACE_LOOK_MB=950
-SPACE_CACHE_MB=800
+SPACE_LOOK_MB=550
+SPACE_CACHE_MB=900
 RESTART_WAIT=60
 LOCK_WAIT=60
 APT_WAIT=(-o "DPkg::Lock::Timeout=$LOCK_WAIT")
@@ -290,10 +291,12 @@ MSG_DPKG_BROKEN="Debian's package manager is in use by another program or report
 MSG_FOREIGN="%s exists and was not written by $NAME. Move or remove it, then run $NAME again. Nothing was changed."
 MSG_NO_FILE="Run $NAME from a file, so that a copy can be kept at %s."
 MSG_OLDER_SELF="The installed copy (%s) is newer than this script (%s). Use 'sudo $NAME'. Nothing was changed."
+MSG_BAD_SCRIPT="The downloaded script is not complete or not the announced version. Nothing was changed. Try again later."
 MSG_NO_NETWORK="Debian's sources or Ubuntu's archive could not be reached. Nothing was changed."
 MSG_OFFLINE="No network: the look is repaired from the cache. Newer packages could not be looked for."
 MSG_NO_MATCH="No official Ubuntu release has GNOME Shell %s, the version of this Debian. Nothing was installed."
 MSG_NO_MATCH_KEPT="No official Ubuntu release has GNOME Shell %s. The installed look stays in place and is out of date."
+MSG_NOT_FETCHED="%s could not be downloaded from Ubuntu's archive."
 MSG_UNVERIFIED="%s could not be verified against Ubuntu's signed package list."
 MSG_BAD_SHAPE="Ubuntu's packages do not have the expected content (%s). A newer $NAME is needed. Nothing was changed."
 MSG_COMPILED="A compiled program was found in Ubuntu's files (%s). Nothing was changed."
@@ -312,7 +315,9 @@ and compared with the installed one."
 MSG_Q_INSTALL="Continue?"
 MSG_Q_UPDATE="Apply these updates?"
 MSG_UPDATE_KEPT="The installed look stays. It is repaired from the cache."
-MSG_TERMINAL="Ubuntu's default terminal in this release is %s. It is not installed. Debian's own package of it can be installed."
+MSG_UPDATE_LEFT="The installed look stays as it is. It cannot be repaired without a download: %s"
+MSG_PLAN_RESTART="If the run changes the look, the machine restarts at the end, after a countdown of %s seconds that Ctrl-C cancels. Save your work first."
+MSG_TERMINAL="Ubuntu's default terminal in this release is %s. It is not installed. Debian's own package of it can be installed. A \"no\" is remembered; the package can be installed later with apt."
 MSG_Q_TERMINAL="Install this terminal?"
 MSG_NEWER="A newer $NAME exists: %s (installed: %s). %s"
 MSG_Q_NEWER="Download and install it?"
@@ -320,9 +325,12 @@ MSG_NEWER_DONE="The newer $NAME is installed. Start 'sudo $NAME' again."
 MSG_RESET_PLAN="These settings of the Ubuntu session of user %s came with the look and are cleared:
 %s
 Ubuntu's defaults come back for them. Every other setting, Debian's settings and your own files stay as they are."
+MSG_RESET_SHORTCUT="The look's own shortcut is put back into the list of custom shortcuts. The shortcuts you added stay."
 MSG_Q_RESET="Clear these settings?"
 MSG_RESET_NONE="Nothing is installed. Nothing to reset."
 MSG_RESET_NO_USER="Start --reset through sudo, as the user whose settings are to be reset."
+MSG_RESET_LATE="The settings service did not answer. Some of these settings may not be cleared yet: run 'sudo ulook --reset' again."
+MSG_RESET_UNREAD="The settings could not be read again. They were left as they are."
 MSG_RESET_DONE="The settings of the Ubuntu session were reset."
 MSG_UNINSTALL_PLAN="Everything listed in step 3 is removed."
 MSG_UNINSTALL_PKGS="Debian packages installed by $NAME, to be removed: %s"
@@ -332,6 +340,7 @@ MSG_UNINSTALL_DEFAULT="The default session of user %s on the login screen is put
 MSG_UNINSTALL_NO_DEFAULT="The default session of user %s could not be put back. The login screen starts Debian's session by itself."
 MSG_Q_UNINSTALL="Remove the look?"
 MSG_UNINSTALL_KEPT="Kept, because other packages need it or it was there before: %s"
+MSG_DEBS_LEFT="Debian's package manager could not remove these packages; they stay: %s"
 MSG_UNINSTALL_DONE="$NAME was removed. Debian's own session is unchanged."
 MSG_UNINSTALL_LEFT="Nothing was installed. What an interrupted run had left was removed."
 MSG_NO_CONSENT="Nothing was changed."
@@ -349,6 +358,7 @@ MSG_SUM_LOGIN="The look is used by choosing \"%s\" on the login screen."
 MSG_SUM_DEFAULT="\"%s\" is now the default session of user %s on the login screen."
 MSG_SUM_NO_DEFAULT="The default session of user %s could not be set."
 MSG_SUM_SAME="Nothing was damaged or missing. Nothing changed. No restart is needed."
+MSG_SUM_NO_RESTART="The look itself did not change. No restart is needed."
 MSG_RESTART="The changes take effect after a restart. Restarting in %s seconds: Enter restarts now, Ctrl-C cancels."
 MSG_RESTART_NOW="Restarting now."
 MSG_RESTART_CANCELLED="Restart cancelled. The changes take effect after a restart: run '%s'."
@@ -360,7 +370,6 @@ MSG_RESTART_FAILED="The restart could not be started: run '%s'."
 LEFT=()
 NEW_DEBS=()
 declare -A CAND=()
-ACTIVATED=0
 OFFLINE=0
 KEPT=0
 DECLINED=0
@@ -372,6 +381,9 @@ RESET_USER=""
 RESET_HOME=""
 RESET_UID=""
 RESET_PATHS=()
+SHORTCUTS=""
+RESET_LIST=""
+NO_TERMINAL=""
 
 # Writes a line to the log.
 log() { printf '%s %s\n' "$(date +%T)" "$*" 2>/dev/null >>"$LOG" || true; }
@@ -452,11 +464,6 @@ tally() {
 
 # Prints the number of folders in a folder.
 count_dirs() { find "$1" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l; }
-
-# Prints whether Ubuntu's data was read anew or taken from the cache.
-read_status() {
-  if ((OFFLINE)); then printf '%s' "$ST_FROM_CACHE"; else printf '%s' "$ST_READ"; fi
-}
 
 # Prints what the state file tells about the installed look.
 installed_line() {
@@ -621,10 +628,12 @@ sort_debs() {
   done
 }
 
-# Removes the packages that can go; names those that stay.
+# Removes the packages that can go; names them and fails when Debian's package manager does not remove them.
 remove_debs() {
-  ((${#GO[@]} == 0)) || quiet apt-get "${APT_WAIT[@]}" remove -y "${GO[@]}" || STAY+=("${GO[@]}")
-  ((${#STAY[@]} == 0)) || say "$MSG_UNINSTALL_KEPT" "${STAY[*]}"
+  ((${#GO[@]})) || return 0
+  quiet apt-get "${APT_WAIT[@]}" remove -y "${GO[@]}" && return 0
+  say "$MSG_DEBS_LEFT" "${GO[*]}"
+  return 1
 }
 
 # Restarts the machine after a countdown: Enter restarts at once, Ctrl-C cancels; without a terminal it only names the command.
@@ -643,7 +652,7 @@ restart() {
     status=0
     read -r -s -t 1 key || status=$?
   done
-  trap - INT
+  trap '' INT
   printf '\r    \r'
   if ((cancelled || (status > 0 && status <= 128))); then
     say "$MSG_RESTART_CANCELLED" "$RESTART_HINT"
@@ -653,15 +662,20 @@ restart() {
   "${RESTART_CMD[@]}" || say "$MSG_RESTART_FAILED" "$RESTART_HINT"
 }
 
-# Leaves nothing half-done behind.
+# Leaves nothing half-done behind; a state file still in the staging folder means that the look was not switched in.
 cleanup() {
   local status=$?
+  set +e
+  trap '' INT TERM HUP
   ((status == 0)) || [[ -z $CURRENT ]] || did "$ST_FAILED"
-  remove_own "$STAGE"
-  if ((status != 0 && ACTIVATED == 0 && ${#NEW_DEBS[@]})); then
+  if [[ -f $STAGE/state ]] && ((${#NEW_DEBS[@]})); then
     sort_debs "${NEW_DEBS[@]}"
+    ((${#STAY[@]} == 0)) || say "$MSG_UNINSTALL_KEPT" "${STAY[*]}"
     remove_debs
   fi
+  remove_own "$STAGE"
+  recover
+  ! is_own "$CACHE" || rm -rf "$CACHE/unpack"
   exit "$status"
 }
 
@@ -675,6 +689,10 @@ begin() {
   log "$NAME $VERSION ${1:-install}"
   trap 'log "stopped at line $LINENO"' ERR
   trap cleanup EXIT
+  # Without these, the cleanup would see the status 0 when a signal ends the run.
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 }
 
 # ---------------------------------------------------------------- 5. Checks
@@ -691,7 +709,7 @@ debian_ok() {
 # Stops when a path the script writes exists as a foreign one.
 check_foreign() {
   local path
-  for path in "$LOOK" "$STAGE" "$OLD" "$CACHE"; do
+  for path in "${OWN_DIRS[@]}"; do
     [[ ! -e $path ]] || is_own "$path" || die "$MSG_FOREIGN" "$path"
   done
   for path in "$@"; do
@@ -700,12 +718,31 @@ check_foreign() {
   done
 }
 
-# Stops when a folder's file system has too little free space.
-check_space() {
-  local dir=$1 free
+# Prints a property of the file system that holds a folder, or will hold it once it is made.
+fs_of() {
+  local dir=$2
   while [[ ! -d $dir ]]; do dir=${dir%/*}; done
-  free=$(df --output=avail -BM "$dir" | tail -n 1 | tr -dc '0-9')
-  ((free >= $2)) || die "$MSG_NO_SPACE" "$1" "$2"
+  df --output="$1" -BM "$dir/" | tail -n 1
+}
+
+# Stops when a folder's file system has too little free space.
+need_space() {
+  local free
+  free=$(fs_of avail "$1" | tr -dc '0-9')
+  ((free >= $2)) || die "$MSG_NO_SPACE" "${3:-$1}" "$2"
+}
+
+# Checks the space for the look and the cache, together when one file system holds both; what the cache holds already counts.
+check_space() {
+  local used cache
+  used=$(du -sm "$CACHE" 2>/dev/null | cut -f1) || used=0
+  cache=$((SPACE_CACHE_MB > used ? SPACE_CACHE_MB - used : 0))
+  if [[ $(fs_of source "$LOOK") == "$(fs_of source "$CACHE")" ]]; then
+    need_space "$LOOK" "$((SPACE_LOOK_MB + cache))" "$LOOK, $CACHE"
+  else
+    need_space "$LOOK" "$SPACE_LOOK_MB"
+    need_space "$CACHE" "$cache"
+  fi
 }
 
 # Puts the look back when a run was interrupted between the two moves of the switch.
@@ -738,8 +775,7 @@ check_system() {
   grep -qs "$LOGIN_PKG" "$DISPLAY_MANAGER_FILE" || die "$MSG_NO_GDM"
   did "$ST_OK"
   doing "$MSG_C_SPACE"
-  check_space "$LOOK" "$SPACE_LOOK_MB"
-  check_space "$CACHE" "$SPACE_CACHE_MB"
+  check_space
   did "$ST_OK"
   doing "$MSG_C_FOREIGN"
   check_foreign "$SELF"
@@ -770,23 +806,24 @@ installed_release() {
   OFFLINE=1
 }
 
-# Chooses the Ubuntu release that matches Debian's GNOME Shell; the lists of the last run are kept until new ones are read.
+# Chooses the Ubuntu release that matches Debian's GNOME Shell; the lists of the last run are kept until new ones are read. The Shell of a released series does not change, so other series are read only once.
 choose_release() {
-  local want series version eol got missed=0 lists=$CACHE/apt/state/lists
+  local want series version eol got missed=0 lists=$CACHE/apt/state/lists known=$CACHE/shells
   want=$(major_of "$(dpkg-query -W -f='${Version}' "$SHELL_PKG")")
   SHELL_MAJOR=$want
-  if ((OFFLINE)); then
-    installed_release "$want"
-    return
-  fi
+  touch "$known"
   [[ ! -d $lists.kept ]] || { rm -rf "$lists" && mv "$lists.kept" "$lists"; }
   mv "$lists" "$lists.kept"
   while IFS=$'\t' read -r _ series version eol; do
-    read_lists "$series" || {
-      missed=1
-      break
-    }
-    got=$(major_of "$(shell_version)")
+    got=$(awk -v s="$series" '$1 == s && $2 ~ /^[0-9]+$/ { v = $2 } END { print v }' "$known")
+    if [[ -z $got || $got == "$want" ]]; then
+      read_lists "$series" || {
+        missed=1
+        break
+      }
+      got=$(major_of "$(shell_version)")
+      grep -qxF "$series $got" "$known" || printf '%s %s\n' "$series" "$got" >>"$known"
+    fi
     log "series $series: $SHELL_PKG $got"
     if [[ $got == "$want" ]]; then
       SERIES=$series RELEASE=$version ENDED=""
@@ -854,15 +891,14 @@ refresh_debian() {
   quiet apt-get "${APT_WAIT[@]}" update || die "$MSG_NO_NETWORK"
 }
 
-# Downloads the keyring and the release list from Debian and unpacks them in the cache.
+# Downloads the keyring and the release list from Debian and unpacks them in the cache; an installed look can go on with the copies of the last run.
 fetch_tools() {
   local pkg dir=$CACHE/tools
   mkdir -p "$dir/debs"
   for_apt "$dir/debs"
   if ! (cd "$dir/debs" && rm -f ./*.deb && quiet apt-get download "${TOOL_PKGS[@]}"); then
     if [[ -f $dir/$KEYRING_FILE && -f $dir/$RELEASES_FILE && -d $LOOK ]]; then
-      OFFLINE=1
-      say "$MSG_OFFLINE"
+      row "$MSG_L_TOOLS" "$ST_FROM_CACHE"
       return
     fi
     refresh_debian "${TOOL_PKGS[*]}"
@@ -871,6 +907,7 @@ fetch_tools() {
   for pkg in "$dir"/debs/*.deb; do
     dpkg-deb -x "$pkg" "$dir"
   done
+  row "$MSG_L_TOOLS" "$ST_READ"
 }
 
 # Writes the private apt's sources: the pockets of a series on the given archives.
@@ -997,14 +1034,14 @@ plan_fetch() {
   done
 }
 
-# Downloads what is missing and verifies every package.
+# Downloads what is missing and verifies it; the packages from the cache are verified again right before their use.
 fetch_packages() {
   local pkg got version size
   for pkg in "${FETCH[@]}"; do
     read -r version _ size _ <<<"${CAND[$pkg]}"
     doing "$pkg $version ($(size_of "$size"))"
     rm -f "$CACHE/debs/${pkg}"_*.deb
-    (cd "$CACHE/debs" && papt apt-get download "$pkg" >>"$LOG" 2>&1) || die "$MSG_UNVERIFIED" "$pkg"
+    (cd "$CACHE/debs" && papt apt-get download "$pkg" >>"$LOG" 2>&1) || die "$MSG_NOT_FETCHED" "$pkg"
     got=$(find "$CACHE/debs" -name "${pkg}_*.deb" -print -quit)
     [[ $got == "$(deb_file "$pkg")" ]] || mv "$got" "$(deb_file "$pkg")"
     verified "$pkg" || die "$MSG_UNVERIFIED" "$pkg"
@@ -1012,9 +1049,19 @@ fetch_packages() {
   done
   doing "$(fmt "$MSG_F_CACHED" "$((${#PKGS[@]} - ${#FETCH[@]}))")"
   for pkg in "${PKGS[@]}"; do
-    verified "$pkg" || die "$MSG_UNVERIFIED" "$pkg"
+    [[ " ${FETCH[*]} " == *" $pkg "* ]] || verified "$pkg" || die "$MSG_UNVERIFIED" "$pkg"
   done
   did "$ST_VERIFIED"
+}
+
+# Removes from the cache what every run makes anew, and the package files the look no longer uses.
+tidy_cache() {
+  local pkg file used=" "
+  rm -rf "$CACHE/unpack"
+  for pkg in "${PKGS[@]}"; do used+="$(deb_file "$pkg") "; done
+  for file in "$CACHE/debs"/*.deb; do
+    [[ $used == *" $file "* ]] || rm -f "$file"
+  done
 }
 
 # Unpacks the files of every package; install scripts are not extracted.
@@ -1152,7 +1199,6 @@ make_entry() {
     "$ENTRY_SRC" >"$STAGE/entry/$SESSION.desktop"
   DESKTOP_NAMES=$(sed -n 's/^DesktopNames=//p' "$ENTRY_SRC")
   SESSION_LABEL=$(sed -n 's/^Name=//p' "$ENTRY_SRC" | head -n 1)
-  rm -rf "$STAGE/unit"
   cp -a "$CACHE/unpack/$PKG_SESSION/usr/$UNIT_KIND/$DROPIN" \
     "$STAGE/unit" 2>>"$LOG" || die "$MSG_BAD_SHAPE" "$PKG_SESSION"
   MODE=$(grep -oh 'GNOME_SHELL_SESSION_MODE=[^ ]*\|org\.gnome\.Shell@[^.]*' \
@@ -1226,15 +1272,15 @@ make_variants() {
   done < <(jq -r --arg end "$RESOURCE_SUFFIX" '.[] | strings | select(endswith($end))' "$src")
 }
 
-# Writes the wallpaper lists with their paths fitted to the look's folder.
+# Writes the wallpaper lists, and the slide shows they name, with their paths fitted to the look's folder.
 make_wallpaper_lists() {
-  local file out
+  local file fit="s|$SYS_SHARE/$WALL_DIR/|$LOOK/share/$WALL_DIR/|g"
   mkdir -p "$STAGE/share/$WALL_LIST_DIR"
   for file in "$CACHE/unpack"/*"$SYS_SHARE/$WALL_LIST_DIR"/*.xml; do
     [[ -f $file ]] || continue
-    out=$STAGE/share/$WALL_LIST_DIR/${file##*/}
-    sed "s|$SYS_SHARE/$WALL_DIR/|$LOOK/share/$WALL_DIR/|g" "$file" >"$out"
+    sed "$fit" "$file" >"$STAGE/share/$WALL_LIST_DIR/${file##*/}"
   done
+  find "$STAGE/share/$WALL_DIR" -type f -name '*.xml' -exec sed -i "$fit" {} +
 }
 
 # Fits the paths in a value to the look's folder; fails when a path exists nowhere.
@@ -1358,6 +1404,7 @@ write_state() {
     printf 'version=%s\nseries=%s\nrelease=%s\nended=%s\nshell_major=%s\ndate=%s\n' \
       "$VERSION" "$SERIES" "$RELEASE" "$ENDED" "$SHELL_MAJOR" "$(date +%F)"
     printf 'pkg=%s\n' "${VERSIONS[@]}"
+    [[ -z $NO_TERMINAL ]] || printf 'no_terminal=%s\n' "$NO_TERMINAL"
     grep -E '^(deb|default_[a-z]+)=' "$LOOK/state" 2>/dev/null || true
   } >"$STAGE/state"
 }
@@ -1615,7 +1662,7 @@ place() {
   esac
 }
 
-# Compares the installed look with the new build and shows what was missing, changed or not the script's.
+# Compares the installed look with the new build and shows what was missing, changed or not the script's; the script's copy is no part of the look.
 compare_look() {
   local self=$1 entry=$2 unit=$3 line path pair updated=0 shown=0 inside=() outside=() rules=() missing changed
   SAME=0 REPAIRED=0
@@ -1623,6 +1670,7 @@ compare_look() {
     row "$MSG_A_COMPARE" "$ST_NO_EARLIER"
     return 0
   fi
+  SAME=1
   missing=$(fmt "$ST_AGAIN" "$ST_MISSING") changed=$(fmt "$ST_AGAIN" "$ST_CHANGED")
   cmp -s <(grep '^pkg=' "$LOOK/state") <(grep '^pkg=' "$STAGE/state") || updated=1
   while read -r line; do
@@ -1647,10 +1695,13 @@ compare_look() {
       outside+=("$path|$missing")
     elif ! diff -r -q --no-dereference "$path" "${pair#*|}" >/dev/null 2>&1; then
       outside+=("$path|$changed")
+    else
+      continue
     fi
+    [[ $path == "$SELF" ]] || SAME=0
   done
+  ((${#inside[@]} == 0)) || SAME=0
   if ((${#inside[@]} + ${#outside[@]} == 0)); then
-    ! cmp -s <(grep -v '^date=' "$LOOK/state") <(grep -v '^date=' "$STAGE/state") || SAME=1
     row "$MSG_A_COMPARE" "$ST_SAME"
     return 0
   fi
@@ -1671,20 +1722,19 @@ compare_look() {
   done
 }
 
-# Switches the staging folder in and writes the paths outside it, the session entry last; a download or a difference counts as a change.
+# Switches the staging folder in and writes the paths outside it, the session entry last; a difference in the look or a new Debian package counts as a change.
 activate() {
   local path self entry=$ENTRY_DIR/$SESSION.desktop unit=$UNIT_DIR/$DROPIN rules=() before
   self=$(realpath "$0")
   before=$(rules_sum)
   compare_look "$self" "$entry" "$unit"
-  ((SAME && ${#NEW_DEBS[@]} == 0 && ${#FETCH[@]} == 0)) || CHANGED=1
+  ((SAME && ${#NEW_DEBS[@]} == 0)) || CHANGED=1
   doing "$MSG_A_SWITCH"
   cp -a "$LOOK/manifest" "$STAGE/manifest" 2>/dev/null || : >"$STAGE/manifest"
   remove_own "$OLD"
   [[ ! -d $LOOK ]] || mv "$LOOK" "$OLD"
   mv "$STAGE" "$LOOK"
   remove_own "$OLD"
-  ACTIVATED=1
   did "$ST_DONE"
   doing "$MSG_A_PATHS"
   place dir "$unit" "$LOOK/unit"
@@ -1701,7 +1751,7 @@ activate() {
       rm -rf "$path"
     fi
   done <"$LOOK/manifest" >"$LOOK/manifest.new"
-  { grep '/$' "$LOOK/manifest.new" || true; printf '%s\n' "$unit" "$SELF" "$entry" "${rules[@]}"; } \
+  { grep '/$' "$LOOK/manifest.new" || true; printf '%s\n' "$unit" "$SELF" "${rules[@]}" "$entry"; } \
     >"$LOOK/manifest"
   rm -f "$LOOK/manifest.new"
   did "$ST_WRITTEN"
@@ -1728,7 +1778,8 @@ offer_newer() {
   ask "$MSG_Q_NEWER" || return 0
   rm -f "$CACHE/$NAME.new"
   quiet "$APT_HELPER" download-file "$SCRIPT_URL" "$CACHE/$NAME.new" || die "$MSG_NO_NETWORK"
-  bash -n "$CACHE/$NAME.new" || die "$MSG_NO_NETWORK"
+  grep -qxF "VERSION=$newer" "$CACHE/$NAME.new" || die "$MSG_BAD_SCRIPT"
+  quiet bash -n "$CACHE/$NAME.new" || die "$MSG_BAD_SCRIPT"
   install -D -m 755 "$CACHE/$NAME.new" "$SELF"
   say "$MSG_NEWER_DONE"
   exit 0
@@ -1773,13 +1824,26 @@ consent() {
 
 # At a reset: shows the settings that came with the look, asks, and notes them; exactly these are cleared. Not logged: the values are the user's.
 reset_consent() {
-  local values
+  local values list
   [[ -n $RESET_USER ]] || return 0
   values=$(look_values | split_dump "" "$(look_paths)")
+  list=$(grep "/$KEYS_LIST"$'\t' <<<"$values") || list=""
+  if [[ -n $list ]] && merge_shortcuts "${list%%$'\t'*}" "${list#*$'\t'}"; then
+    values=$(grep -vxF -- "$list" <<<"$values") || values=""
+  fi
   [[ -z $values ]] || mapfile -t RESET_PATHS < <(cut -f1 <<<"$values")
   # shellcheck disable=SC2059
   printf "$MSG_RESET_PLAN\n" "$RESET_USER" "$(tr '\t' ' ' <<<"${values:-$ST_NONE}")"
+  [[ -z $SHORTCUTS ]] || say "$MSG_RESET_SHORTCUT"
   need_consent "$MSG_Q_RESET"
+}
+
+# True when the list of custom shortcuts holds some of the user's own, so that it is not cleared; notes the list to write when the look's own is missing.
+merge_shortcuts() {
+  local own="'$1/$NAME/'" others
+  others=$(grep -o "'[^']*'" <<<"$2" | grep -vxF -- "$own" | paste -sd,) || return 1
+  [[ $2 == *"$own"* ]] || SHORTCUTS="[$own,$others]"
+  RESET_LIST=$1
 }
 
 # Prints what of the settings came with the look: each key that Ubuntu's defaults give a value, and the folder of each settings list the look ships.
@@ -1819,22 +1883,23 @@ clear_settings() {
   doing "$(fmt "$MSG_S_DB" "$RESET_USER")"
   if [[ -S $RUN_USER/$RESET_UID/bus ]]; then
     for path in "${RESET_PATHS[@]}"; do
-      user_dconf "$RESET_USER" "$RESET_UID" reset "$path" 2>>"$LOG" && continue
-      rebuild_settings
-      break
+      change_dconf "$RESET_USER" "$RESET_UID" reset "$path" || die "$MSG_RESET_LATE"
     done
-  elif ((${#RESET_PATHS[@]})); then
+    [[ -z $SHORTCUTS ]] || change_dconf "$RESET_USER" "$RESET_UID" write "$RESET_LIST" "$SHORTCUTS" || die "$MSG_RESET_LATE"
+  elif ((${#RESET_PATHS[@]})) || [[ -n $SHORTCUTS ]]; then
     rebuild_settings
   fi
-  CHANGED=1
+  ((${#RESET_PATHS[@]} == 0)) && [[ -z $SHORTCUTS ]] || CHANGED=1
   did "$ST_CLEARED"
 }
 
 # Writes the session's database anew without the settings shown with the question, as the user.
 rebuild_settings() {
-  local db=$RESET_HOME/$USER_DB_DIR/$NAME dir
+  local db=$RESET_HOME/$USER_DB_DIR/$NAME dir values
+  values=$(user_dconf "$RESET_USER" "$RESET_UID" dump / 2>>"$LOG") || die "$MSG_RESET_UNREAD"
   dir=$(runuser -u "$RESET_USER" -- mktemp -d)
-  look_values | split_dump rest "$(printf '%s\n' "${RESET_PATHS[@]}")" |
+  split_dump rest "$(printf '%s\n' "${RESET_PATHS[@]}")" <<<"$values" |
+    LIST=$SHORTCUTS awk -v key="$KEYS_LIST=" 'ENVIRON["LIST"] != "" && index($0, key) == 1 { $0 = key ENVIRON["LIST"] } 1' |
     runuser -u "$RESET_USER" -- tee "$dir/rest" >/dev/null
   runuser -u "$RESET_USER" -- dconf compile "$db.new" "$dir" 2>>"$LOG"
   runuser -u "$RESET_USER" -- mv -f "$db.new" "$db"
@@ -1871,22 +1936,34 @@ look_state() {
   row "$MSG_S_EXT" "$(count_dirs "$LOOK/share/$EXT_DIR")"
 }
 
-# After a "no" to an update: the installed versions are rebuilt from the cache.
+# After a "no" to an update: the installed versions are rebuilt from the cache; when it lacks one of them, the run ends.
 keep_installed() {
-  local pkg rest
-  say "$MSG_UPDATE_KEPT"
+  local pkg rest lacking=()
   DECLINED=1 PKGS=() VERSIONS=() FETCH=() DEBS=() NEW_DEBS=() CAND=() UPDATED=()
   while read -r pkg rest; do
     PKGS+=("$pkg") VERSIONS+=("$pkg $rest")
     CAND[$pkg]=$rest
+    verified "$pkg" || lacking+=("$pkg")
   done < <(state_get pkg)
+  if ((${#lacking[@]})); then
+    say "$MSG_UPDATE_LEFT" "${lacking[*]}"
+    exit 3
+  fi
+  say "$MSG_UPDATE_KEPT"
 }
 
-# Asks about the release's default terminal when it is not installed.
+# Asks about the release's default terminal when it is not installed; a "no" given on a terminal is remembered.
 offer_terminal() {
   [[ -n $WANT_TERMINAL ]] || return 0
+  NO_TERMINAL=$(state_get no_terminal)
+  [[ $NO_TERMINAL != "$WANT_TERMINAL" ]] || return 0
+  NO_TERMINAL=""
   say "$MSG_TERMINAL" "$WANT_TERMINAL"
-  if ask "$MSG_Q_TERMINAL"; then DEBS+=("$WANT_TERMINAL"); fi
+  if ask "$MSG_Q_TERMINAL"; then
+    DEBS+=("$WANT_TERMINAL")
+  elif [[ -t 0 ]]; then
+    NO_TERMINAL=$WANT_TERMINAL
+  fi
 }
 
 # Makes the session the default one of the installing user: the note in the state file first, then the record.
@@ -1946,7 +2023,33 @@ summary() {
   [[ $DEFAULT_DONE != yes ]] || say "$MSG_SUM_DEFAULT" "$SESSION_LABEL" "$DEFAULT_USER"
   [[ $DEFAULT_DONE != no ]] || say "$MSG_SUM_NO_DEFAULT" "$DEFAULT_USER"
   [[ -z $RESET_USER ]] || say "$MSG_RESET_DONE"
-  ((CHANGED)) || say "$MSG_SUM_SAME"
+  if ((CHANGED == 0 && ${#FETCH[@]} + REPAIRED == 0)); then
+    say "$MSG_SUM_SAME"
+  elif ((CHANGED == 0)); then
+    say "$MSG_SUM_NO_RESTART"
+  fi
+}
+
+# Goes through the remaining steps when no Ubuntu release fits: the installed look is left as it is, only a reset has work.
+keep_look() {
+  local n
+  step 3
+  row "$MSG_S_LOOK" "$(installed_line)"
+  step 4
+  if [[ -n $RESET_USER ]]; then
+    say "$MSG_PLAN_RESTART" "$RESTART_WAIT"
+    reset_consent
+  else
+    say "$MSG_NOTHING"
+  fi
+  for n in 5 6 7; do
+    step "$n"
+    [[ $n == 7 && -n $RESET_USER ]] || say "$MSG_NOTHING"
+  done
+  clear_settings
+  title "$MSG_RESULT"
+  say "$MSG_NO_MATCH_KEPT" "$SHELL_MAJOR"
+  [[ -z $RESET_USER ]] || say "$MSG_RESET_DONE"
 }
 
 # Installs, repairs and updates in seven steps; a first install shows the note and warning first.
@@ -1965,15 +2068,13 @@ cmd_install() {
   offer_newer
   step 2
   fetch_tools
-  row "$MSG_L_TOOLS" "$(read_status)"
   private_apt
   choose_release
   if ((KEPT)); then
-    reset_consent
-    clear_settings
+    keep_look
     return 0
   fi
-  row "$MSG_L_LISTS" "$(read_status)"
+  if ((OFFLINE)); then row "$MSG_L_LISTS" "$ST_FROM_CACHE"; else row "$MSG_L_LISTS" "$ST_READ"; fi
   tell_release
   plan_packages
   plan_fetch
@@ -1981,6 +2082,7 @@ cmd_install() {
   step 3
   look_state
   step 4
+  say "$MSG_PLAN_RESTART" "$RESTART_WAIT"
   offer_terminal
   simulate_debs
   consent
@@ -2007,6 +2109,7 @@ cmd_install() {
   step 7
   install_debs
   activate
+  tidy_cache
   set_default
   clear_settings
   summary
@@ -2033,6 +2136,18 @@ user_dconf() {
     DBUS_SESSION_BUS_ADDRESS="unix:path=$RUN_USER/$uid/bus" dconf "$@"
 }
 
+# Changes the settings through the running service. It answers late while the disk is busy with the files just written:
+# these are waited for, and an unanswered change is asked for again. Its database is never written behind its back.
+change_dconf() {
+  local try
+  sync -f "$LOOK" 2>>"$LOG" || true
+  for try in 1 2 3; do
+    user_dconf "$@" 2>>"$LOG" && return 0
+    log "settings service: no answer, try $try"
+  done
+  return 1
+}
+
 # Returns the look to its first state for the calling user: the steps of an update, then the settings cleared.
 cmd_reset() {
   read -r RESET_USER RESET_UID RESET_HOME < <(calling_user) || die "$MSG_RESET_NO_USER"
@@ -2041,67 +2156,58 @@ cmd_reset() {
   cmd_install
 }
 
-# Removes everything the script installed, in the same seven steps.
-cmd_uninstall() {
-  local written=() debs=() foreign=() present=() path dir ending=$MSG_UNINSTALL_LEFT user="" home="" before="" rules
-  read -r user _ home < <(calling_user) || true
-  recover
-  banner "$MSG_CMD_UNINSTALL"
-  system_info
-  step 1
+# Finds what an uninstall has to remove; an interrupted install may have left folders or a copy without a look.
+find_installed() {
+  local path
+  WRITTEN=() PRESENT=() FOREIGN=() GO=() STAY=()
   if is_own "$LOOK"; then
     row "$MSG_S_LOOK" "$ST_FOUND"
     CHANGED=1
-    ending=$MSG_UNINSTALL_DONE
-    before=$(state_get default_before)
     default_plan
-    mapfile -t written < <(tac "$LOOK/manifest" 2>/dev/null)
-    mapfile -t debs < <(sed -n 's/^deb=//p' "$LOOK/state" 2>/dev/null | sort -u)
+    mapfile -t WRITTEN < <(tac "$LOOK/manifest" 2>/dev/null)
   elif own_copy; then
     row "$MSG_S_LOOK" "$ST_PARTLY"
-    written=("$SELF")
+    WRITTEN=("$SELF")
   else
     row "$MSG_S_LOOK" "$ST_ABSENT"
   fi
-  step 2
-  if [[ -n $(state_get series) ]]; then
-    say "$MSG_RELEASE_INSTALLED" "$(state_get release)" "$(state_get series)" "$(state_get shell_major)"
-  else
-    say "$MSG_NOTHING"
-  fi
-  step 3
-  for path in "${written[@]}" "$LOG"; do
-    [[ $path == */ || ! -e $path && ! -L $path ]] || present+=("$path")
+  for path in "${WRITTEN[@]}" "$LOG"; do
+    [[ $path == */ || ! -e $path && ! -L $path ]] || PRESENT+=("$path")
   done
-  for dir in "$LOOK" "$STAGE" "$OLD" "$CACHE"; do
-    if is_own "$dir"; then
-      present+=("$dir")
-    elif [[ -e $dir ]]; then
-      foreign+=("$dir")
+  for path in "${OWN_DIRS[@]}"; do
+    if is_own "$path"; then
+      PRESENT+=("$path")
+    elif [[ -e $path ]]; then
+      FOREIGN+=("$path")
     fi
   done
-  row "$MSG_S_OWN" "$(fmt "$MSG_S_COUNT" "${#present[@]}")"
-  for path in "${present[@]}"; do item "$path" "$ST_PRESENT"; done
-  sort_debs "${debs[@]}"
+}
+
+# Shows what an uninstall removes and what stays, and asks; the user and that user's settings database are given.
+uninstall_consent() {
+  local user=$1 db=$2 path
+  step 3
+  row "$MSG_S_OWN" "$(fmt "$MSG_S_COUNT" "${#PRESENT[@]}")"
+  for path in "${PRESENT[@]}"; do item "$path" "$ST_PRESENT"; done
   row "$MSG_S_DEBS" "$(fmt "$MSG_S_COUNT" "${#GO[@]}")"
   for path in "${GO[@]}"; do item "$path" "$ST_INSTALLED"; done
-  [[ -z $home || ! -e $home/$USER_DB_DIR/$NAME ]] || row "$(fmt "$MSG_S_DB" "$user")" "$ST_PRESENT"
+  [[ ! -e $db ]] || row "$(fmt "$MSG_S_DB" "$user")" "$ST_PRESENT"
   step 4
   say "$MSG_UNINSTALL_PLAN"
-  ((${#foreign[@]} == 0)) || say "$MSG_UNINSTALL_FOREIGN" "${foreign[*]}"
+  ((${#FOREIGN[@]} == 0)) || say "$MSG_UNINSTALL_FOREIGN" "${FOREIGN[*]}"
   ((${#GO[@]} == 0)) || say "$MSG_UNINSTALL_PKGS" "${GO[*]}"
   ((${#STAY[@]} == 0)) || say "$MSG_UNINSTALL_KEPT" "${STAY[*]}"
-  # shellcheck disable=SC2059
-  [[ -z $user ]] || printf "$MSG_UNINSTALL_DB\n" "$user"
+  [[ -z $user ]] || say "$MSG_UNINSTALL_DB" "$user"
   [[ $DEFAULT_DONE != back ]] || say "$MSG_UNINSTALL_DEFAULT" "$DEFAULT_USER"
+  ((CHANGED == 0)) || say "$MSG_PLAN_RESTART" "$RESTART_WAIT"
   need_consent "$MSG_Q_UNINSTALL"
-  step 5
-  say "$MSG_NOTHING"
-  step 6
-  say "$MSG_NOTHING"
-  step 7
+}
+
+# Removes the paths outside the look's folder, the session entry first, and the folders made for them.
+remove_written() {
+  local path rules
   rules=$(rules_sum)
-  for path in "${written[@]}"; do
+  for path in "${WRITTEN[@]}"; do
     if [[ $path == */ ]]; then
       rmdir "$path" 2>/dev/null || true
     elif [[ -e $path || -L $path ]]; then
@@ -2110,19 +2216,47 @@ cmd_uninstall() {
     fi
   done
   [[ $rules == "$(rules_sum)" ]] || reload_rules
+}
+
+# Removes everything the script installed, in the same seven steps.
+cmd_uninstall() {
+  local debs=() path user="" uid="" home="" db="" before ending=$MSG_UNINSTALL_LEFT status=$ST_REMOVED
+  read -r user uid home < <(calling_user) || true
+  [[ -z $home ]] || db=$home/$USER_DB_DIR/$NAME
+  recover
+  banner "$MSG_CMD_UNINSTALL"
+  system_info
+  step 1
+  find_installed
+  ((CHANGED == 0)) || ending=$MSG_UNINSTALL_DONE
+  before=$(state_get default_before)
+  mapfile -t debs < <(state_get deb | sort -u)
+  sort_debs "${debs[@]}"
+  step 2
+  if [[ -n $(state_get series) ]]; then
+    say "$MSG_RELEASE_INSTALLED" "$(state_get release)" "$(state_get series)" "$(state_get shell_major)"
+  else
+    say "$MSG_NOTHING"
+  fi
+  uninstall_consent "$user" "$db"
+  step 5
+  say "$MSG_NOTHING"
+  step 6
+  say "$MSG_NOTHING"
+  step 7
+  remove_written
   default_back "$before"
-  STAY=()
-  remove_debs
-  for path in "${GO[@]}"; do
-    if ((${#STAY[@]})); then item "$path" "$ST_KEPT"; else item "$path" "$ST_REMOVED"; fi
-  done
-  if [[ -n $home && -e $home/$USER_DB_DIR/$NAME ]]; then
-    rm -f "$home/$USER_DB_DIR/$NAME"
+  remove_debs || status=$ST_KEPT
+  for path in "${GO[@]}"; do item "$path" "$status"; done
+  if [[ -e $db ]]; then
+    # A running settings service holds the values in memory and would write them all back with the next change.
+    [[ ! -S $RUN_USER/$uid/bus || ! -f $LOOK/dconf/own ]] || change_dconf "$user" "$uid" reset -f / || true
+    rm -f "$db"
     row "$(fmt "$MSG_S_DB" "$user")" "$ST_REMOVED"
   fi
-  for dir in "$LOOK" "$STAGE" "$OLD" "$CACHE"; do
-    ! is_own "$dir" || item "$dir" "$ST_REMOVED"
-    remove_own "$dir"
+  for path in "${OWN_DIRS[@]}"; do
+    ! is_own "$path" || item "$path" "$ST_REMOVED"
+    remove_own "$path"
   done
   item "$LOG" "$ST_REMOVED"
   rm -f "$LOG" "$LOCK"

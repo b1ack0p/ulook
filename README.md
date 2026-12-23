@@ -87,16 +87,16 @@ The script installs nothing on these and says why.
 
 ## 4. Requirements
 
-| Needed                                     | Detail                                                                                                                                                                                                                                      |
-|--------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Debian itself, release 13 or later         | see section 3                                                                                                                                                                                                                               |
-| GNOME desktop from Debian's packages       | a default Debian installation with GNOME has it                                                                                                                                                                                             |
-| GNOME's login screen and a Wayland session | the same                                                                                                                                                                                                                                    |
-| Administrator rights                       | every command is run with `sudo`                                                                                                                                                                                                            |
-| A terminal                                 | the script asks questions and waits for "yes" or "no"                                                                                                                                                                                       |
-| A network connection                       | for install and update; uninstall works without                                                                                                                                                                                             |
-| Free disk space                            | the script asks for 950 MB free below `/usr/local` and 800 MB free below `/var/cache` and checks this before it starts. The look takes about 450 MB, and twice that for a moment while it is rebuilt; the download cache takes about 700 MB |
-| Tools                                      | `apt-get`, `dpkg-deb`, `dconf`, `gsettings`, `gdbus`, `glib-compile-schemas`, `jq`: all present on a default Debian with GNOME. If one is missing, the script names it and stops; it installs no tools                                      |
+| Needed                                     | Detail                                                                                                                                                                                                                                                                                                                                                                |
+|--------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Debian itself, release 13 or later         | see section 3                                                                                                                                                                                                                                                                                                                                                         |
+| GNOME desktop from Debian's packages       | a default Debian installation with GNOME has it                                                                                                                                                                                                                                                                                                                       |
+| GNOME's login screen and a Wayland session | the same                                                                                                                                                                                                                                                                                                                                                              |
+| Administrator rights                       | every command is run with `sudo`                                                                                                                                                                                                                                                                                                                                      |
+| A terminal                                 | the script asks questions and waits for "yes" or "no"                                                                                                                                                                                                                                                                                                                 |
+| A network connection                       | for install and update; uninstall works without                                                                                                                                                                                                                                                                                                                       |
+| Free disk space                            | the script asks for 550 MB free below `/usr/local` and 900 MB free below `/var/cache`, together when both are on one disk partition, less what its cache already holds, and checks this before it starts. The look takes about 450 MB, and twice that for a moment while it is rebuilt; the download cache takes about 700 MB during a run and 260 to 300 MB after it |
+| Tools                                      | `apt-get`, `apt-cache`, `dpkg-deb`, `dpkg-query`, `dconf`, `gsettings`, `gresource`, `gdbus`, `glib-compile-schemas`, `jq`, `flock`: all present on a default Debian with GNOME. If one is missing, the script names it and stops; it installs no tools                                                                                                               |
 
 ## 5. Don't break Debian: the limits set by Debian and GNOME
 
@@ -109,13 +109,13 @@ The script follows Debian's advice known as "Don't break Debian"
 (<https://wiki.debian.org/DontBreakDebian>): do not mix in packages of
 another distribution.
 
-| Limit                                                                   | What it costs                                                                                                                     |
-|-------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
-| No package source of Ubuntu is added                                    | Ubuntu's files are fetched by the script only, into its own cache. They arrive when you run `--update`, not with Debian's updates |
-| No Ubuntu package enters Debian's package system                        | Ubuntu's files are unpacked and used as files. Ubuntu's programs cannot be had this way (section 9)                               |
-| No package of Debian is removed, replaced or upgraded                   | every program stays Debian's, in Debian's version. If an action would change a Debian package, the script refuses it              |
-| Nothing is written outside `/usr/local`, the script's cache and its log | Debian's own session, its themes and its settings stay untouched. The look exists only in the Ubuntu session                      |
-| Login screen, boot splash and boot menu stay Debian's                   | you see Ubuntu's look only after logging in (sections 9 and 12)                                                                   |
+| Limit                                                                                                                            | What it costs                                                                                                                     |
+|----------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|
+| No package source of Ubuntu is added                                                                                             | Ubuntu's files are fetched by the script only, into its own cache. They arrive when you run `--update`, not with Debian's updates |
+| No Ubuntu package enters Debian's package system                                                                                 | Ubuntu's files are unpacked and used as files. Ubuntu's programs cannot be had this way (section 9)                               |
+| No package of Debian is removed, replaced or upgraded                                                                            | every program stays Debian's, in Debian's version. If an action would change a Debian package, the script refuses it              |
+| Nothing is written outside `/usr/local`, the script's cache and its log, except small AppArmor rule files in `/etc` (section 24) | Debian's own session, its themes and its settings stay untouched. The look exists only in the Ubuntu session                      |
+| Login screen, boot splash and boot menu stay Debian's                                                                            | you see Ubuntu's look only after logging in (sections 9 and 12)                                                                   |
 
 ### Limits set by GNOME
 
@@ -203,7 +203,8 @@ The next Debian release with the look of Ubuntu 26.10:
 
 The Ubuntu session was compared with real installations of Ubuntu. The
 files of the four extensions, of the Yaru themes, of the fonts and of
-the wallpapers are identical to those of the real system, and so are
+the wallpapers are identical to those of the real system (in the
+wallpaper slide show the paths are fitted, section 24), and so are
 the values of the settings that both systems have, except for the
 differences listed in sections 8, 9, 11 and 12.
 
@@ -323,7 +324,8 @@ installed.
 5. Answer `y` to continue. Any other answer ends the run with nothing
    changed.
 6. When the script has finished it restarts the machine after a
-   countdown of 60 seconds. Save your work first. Enter restarts at
+   countdown of 60 seconds; it says so before the question. Save your
+   work first. Enter restarts at
    once; Ctrl-C cancels, and the look is then complete only after you
    restart the machine yourself.
 7. On the login screen select your user and log in: for the user who
@@ -370,40 +372,42 @@ Every command shows the same parts in the same order:
 A step that has nothing to do in a command says so. A first install
 shows a short note and warning before the first step.
 
-A run that changed the system ends with a restart of the machine:
+A run that changed the look ends with a restart of the machine. The
+script says so before its question:
 
-| Run                          | Restarts                                                                  |
-|------------------------------|---------------------------------------------------------------------------|
-| first install                | always                                                                    |
-| `--update`, repeated install | when a package was downloaded or installed, or a file of the look changed |
-| `--reset`                    | always                                                                    |
-| `--uninstall`                | when a look was installed                                                 |
-| a run that changed nothing   | never                                                                     |
+| Run                          | Restarts                                                                                                                               |
+|------------------------------|----------------------------------------------------------------------------------------------------------------------------------------|
+| first install                | always                                                                                                                                 |
+| `--update`, repeated install | when a file of the look changed or a Debian package was installed; not for a new copy of the script or a repaired download cache alone |
+| `--reset`                    | as `--update`, and when a setting was cleared                                                                                          |
+| `--uninstall`                | when a look was installed                                                                                                              |
+| a run that changed nothing   | never                                                                                                                                  |
 
 The restart follows a countdown of 60 seconds. Enter restarts at once,
 Ctrl-C cancels. When the time is up the machine restarts. Without a
 terminal nothing is restarted, and the script names the command.
 
-| Exit status | Meaning                                      |
-|-------------|----------------------------------------------|
-| 0           | done, or nothing to do                       |
-| 1           | ended on an error; nothing half-done is left |
-| 2           | wrong usage                                  |
-| 3           | consent was not given                        |
+| Exit status   | Meaning                                                                            |
+|---------------|------------------------------------------------------------------------------------|
+| 0             | done, or nothing to do                                                             |
+| 1             | ended on an error; nothing half-done is left                                       |
+| 2             | wrong usage                                                                        |
+| 3             | consent was not given                                                              |
+| 129, 130, 143 | ended by a closed terminal, Ctrl-C or a request to stop; nothing half-done is left |
 
 ## 16. Questions the script asks
 
 The script asks only for "yes" or "no". It asks for no data.
 
-| When                                                                         | Shown first                                                                                                                                 | Question                        | On "no"                                                 |
-|------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------|---------------------------------------------------------|
-| Install                                                                      | note and warning; Ubuntu release, with a notice when its support has ended; packages to download and their size; Debian packages to install | Continue?                       | nothing has changed                                     |
-| Install and `--update`, when the release's default terminal is not installed | the terminal's name; that it is Debian's own package                                                                                        | Install this terminal?          | the run goes on without it                              |
-| `--update`, when there are newer Ubuntu packages or missing Debian packages  | each package with installed and new version; download size                                                                                  | Apply these updates?            | the installed look stays and is repaired from the cache |
-| `--update`, when there is a newer script                                     | installed and new version; the link                                                                                                         | Download and install it?        | the installed script stays                              |
-| Any command, when a needed Debian package cannot be found                    | the package; that Debian's package lists are refreshed and nothing is upgraded                                                              | Refresh Debian's package lists? | the run ends; nothing has changed                       |
-| `--reset`                                                                    | the settings to be cleared, with their present values                                                                                       | Clear these settings?           | nothing has changed                                     |
-| `--uninstall`                                                                | every path to be removed; the Debian packages to be removed and those that stay                                                             | Remove the look?                | nothing has changed                                     |
+| When                                                                                                     | Shown first                                                                                                                                 | Question                        | On "no"                                                                                                    |
+|----------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------|------------------------------------------------------------------------------------------------------------|
+| Install                                                                                                  | note and warning; Ubuntu release, with a notice when its support has ended; packages to download and their size; Debian packages to install | Continue?                       | nothing has changed                                                                                        |
+| Install and `--update`, when the release's default terminal is not installed and was not declined before | the terminal's name; that it is Debian's own package                                                                                        | Install this terminal?          | the run goes on without it and does not ask again; the terminal can be installed later with apt            |
+| `--update`, when there are newer Ubuntu packages or missing Debian packages                              | each package with installed and new version; download size                                                                                  | Apply these updates?            | the installed look stays and is repaired from the cache; when the cache is incomplete, it is left as it is |
+| `--update`, when there is a newer script                                                                 | installed and new version; the link                                                                                                         | Download and install it?        | the installed script stays                                                                                 |
+| Any command, when a needed Debian package cannot be found                                                | the package; that Debian's package lists are refreshed and nothing is upgraded                                                              | Refresh Debian's package lists? | the run ends; nothing has changed                                                                          |
+| `--reset`                                                                                                | the settings to be cleared, with their present values                                                                                       | Clear these settings?           | nothing has changed                                                                                        |
+| `--uninstall`                                                                                            | every path to be removed; the Debian packages to be removed and those that stay; the restart                                                | Remove the look?                | nothing has changed                                                                                        |
 
 | Rule                 | Behaviour                                                                                                            |
 |----------------------|----------------------------------------------------------------------------------------------------------------------|
@@ -423,8 +427,8 @@ The script asks only for "yes" or "no". It asks for no data.
   missing or damaged, a Debian package that is missing, and every file
   of the look that was missing, changed or not its own, each with the
   note that it was put right.
-- When there is nothing new to download, the run asks nothing.
-- When a run changed nothing, the machine is not restarted.
+- When there is nothing new to download or install, the run asks nothing.
+- When a run did not change the look, the machine is not restarted.
 - When a newer script exists, `--update` says so, shows the link and
   fetches it only on "yes".
 - The script does not repair Debian. When Debian's package manager
@@ -673,8 +677,8 @@ touchpad, sound) is changed in Settings, as on Debian.
   at the reset. The script holds no list of them.
 - Ubuntu's files also give a value to a few settings of the touchpad,
   of the power button and of sleep; these return to Ubuntu's value too.
-  The list of custom keyboard shortcuts returns to its first state:
-  shortcuts you added yourself have to be added again.
+- Keyboard shortcuts you added yourself stay. The look's own shortcut,
+  the one that opens the terminal, returns to its first state.
 - The values to be cleared are shown before the question.
 - Apart from the look's own files, which the first step repairs and
   updates as `--update` does, no file is touched: your own files stay
@@ -689,15 +693,15 @@ touchpad, sound) is changed in Settings, as on Debian.
 
 ## 21. Uninstall
 
-| Removed                                | Detail                                                                                                                                           |
-|----------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
-| Session entry                          | first, so that the session is no longer offered                                                                                                  |
-| The look's folder                      | Ubuntu's themes, icons, fonts, wallpapers and extensions                                                                                         |
-| Session drop-in, the script's own copy | every path the script wrote                                                                                                                      |
-| Cache and log                          |                                                                                                                                                  |
-| Debian packages the script installed   | only those it installed itself. A package that was there before, or whose removal would remove anything else, stays and is named                 |
-| Settings of the Ubuntu session         | for the user who runs the command                                                                                                                |
-| Default session                        | for the user who installed: when the login screen still remembers "Ubuntu" for that user, what it remembered before the installation is put back |
+| Removed                                                         | Detail                                                                                                                                           |
+|-----------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|
+| Session entry                                                   | first, so that the session is no longer offered                                                                                                  |
+| The look's folder                                               | Ubuntu's themes, icons, fonts, wallpapers and extensions                                                                                         |
+| Session drop-in, the script's own copy, the AppArmor rule files | every path the script wrote                                                                                                                      |
+| Cache and log                                                   |                                                                                                                                                  |
+| Debian packages the script installed                            | only those it installed itself. A package that was there before, or whose removal would remove anything else, stays and is named                 |
+| Settings of the Ubuntu session                                  | for the user who runs the command                                                                                                                |
+| Default session                                                 | for the user who installed: when the login screen still remembers "Ubuntu" for that user, what it remembered before the installation is put back |
 
 Afterwards the machine is as it was before the installation: Debian's
 session, settings and look are unchanged, because they were never
@@ -715,9 +719,9 @@ session by itself.
 | `/usr/local/share/wayland-sessions/ubuntu.desktop`                     | the session entry of the login screen                                                                                                                     |
 | `/usr/local/lib/systemd/user/gnome-session@ubuntu.target.d/`           | Ubuntu's session drop-in                                                                                                                                  |
 | `/usr/local/sbin/ulook`                                                | a copy of the script                                                                                                                                      |
-| `/var/cache/ulook/`                                                    | the downloaded packages and package lists                                                                                                                 |
+| `/var/cache/ulook/`                                                    | the downloaded packages and package lists; while the script runs also the unpacked packages                                                               |
 | `/var/log/ulook.log`                                                   | record of the last run; readable by the administrator only                                                                                                |
-| `/run/lock/ulook.lock`                                                 | only while the script runs                                                                                                                                |
+| `/run/lock/ulook.lock`                                                 | keeps a second run from starting; an empty file that stays until uninstall or the next start of the machine                                               |
 | `.config/dconf/ulook` in a user's home folder                          | the settings of the Ubuntu session. It is created by the system's settings service at the first login to the Ubuntu session, beside Debian's own settings |
 | The login screen's record of the last session of the user who installs | set to "Ubuntu" by the first install, through the system's accounts service; put back by uninstall. No file is written by the script for it               |
 
@@ -754,19 +758,20 @@ is not broken (sections 5 and 23), and no snap, Flatpak or Canonical
 service is installed or used (section 11). The others gave way in the
 places below, each to bring a part of Ubuntu's look that could not come
 otherwise. What an exception writes stays in the look's folder and in
-the Ubuntu session; Debian's own session never sees it.
+the Ubuntu session, and Debian's own session never sees it; only the
+AppArmor rule files are read by the whole system.
 
-| Rule                                                                                 | Exception                                                                                                                                                                                                                                                                                                   | Why                                                                                  |
-|--------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
-| Ubuntu's files are used as they are                                                  | In copies of a few of Ubuntu's files a path is fitted to the look's folder: the session entry, the desktop's mode, the wallpaper lists, the default values that name a file, and the configuration files of Ubuntu's font packages. In the desktop's mode, what Debian's GNOME Shell cannot load is removed | Ubuntu's files name paths in `/usr/share`, where the script does not write           |
-| Nothing is written for this project to complete the look                             | The terminal's colours: they are read from Ubuntu's files and written as default values of the first profile of Debian's terminal (section 8)                                                                                                                                                               | Ubuntu sets them inside its own terminal program                                     |
-| The same                                                                             | The terminal's shortcut: Ubuntu's keys and the shortcut's name are read from Ubuntu's files and written as one default entry in the list of custom shortcuts (section 8)                                                                                                                                    | in Ubuntu the shortcut is part of its settings service, which Debian's does not have |
-| A part that Ubuntu's files cannot supply is missing, and nothing is put in its place | Debian's logo stands where the look's icons carry Ubuntu's logo: on the dock's applications button and in the icons named after the distributor                                                                                                                                                             | the system is Debian                                                                 |
-| The script names no release of Debian or Ubuntu                                      | It holds one number: that of the oldest supported Debian release                                                                                                                                                                                                                                            | it must refuse an older Debian                                                       |
-| The script follows Ubuntu's files and assumes nothing about them                     | The four extensions are taken by name                                                                                                                                                                                                                                                                       | a later Ubuntu release may add extensions for snap or for Canonical's services       |
-| Every question has the default answer "no" (section 16)                              | The countdown before the restart is not such a question: when the 60 seconds are over, the machine restarts. Ctrl-C cancels it                                                                                                                                                                              | the changes take effect only after a restart                                         |
-| The script never changes what the login screen remembers for a user (section 23)     | The first install makes "Ubuntu" the default session of the user who installs; uninstall puts back what was there                                                                                                                                                                                           | the look should be in use after the installation without a further step              |
-| Nothing is written to `/etc` (section 23)                                            | AppArmor rule files: programs that Debian confines with AppArmor may otherwise not read the look's folder and are drawn without the theme. The rules add read access for all such programs, name none, and are removed by uninstall                                                                         | AppArmor reads rules from `/etc` only                                                |
+| Rule                                                                                 | Exception                                                                                                                                                                                                                                                                                                                                | Why                                                                                  |
+|--------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
+| Ubuntu's files are used as they are                                                  | In copies of a few of Ubuntu's files a path is fitted to the look's folder: the session entry, the desktop's mode, the wallpaper lists and the slide show they name, the default values that name a file, and the configuration files of Ubuntu's font packages. In the desktop's mode, what Debian's GNOME Shell cannot load is removed | Ubuntu's files name paths in `/usr/share`, where the script does not write           |
+| Nothing is written for this project to complete the look                             | The terminal's colours: they are read from Ubuntu's files and written as default values of the first profile of Debian's terminal (section 8)                                                                                                                                                                                            | Ubuntu sets them inside its own terminal program                                     |
+| The same                                                                             | The terminal's shortcut: Ubuntu's keys and the shortcut's name are read from Ubuntu's files and written as one default entry in the list of custom shortcuts (section 8)                                                                                                                                                                 | in Ubuntu the shortcut is part of its settings service, which Debian's does not have |
+| A part that Ubuntu's files cannot supply is missing, and nothing is put in its place | Debian's logo stands where the look's icons carry Ubuntu's logo: on the dock's applications button and in the icons named after the distributor                                                                                                                                                                                          | the system is Debian                                                                 |
+| The script names no release of Debian or Ubuntu                                      | It holds one number: that of the oldest supported Debian release                                                                                                                                                                                                                                                                         | it must refuse an older Debian                                                       |
+| The script follows Ubuntu's files and assumes nothing about them                     | The four extensions are taken by name                                                                                                                                                                                                                                                                                                    | a later Ubuntu release may add extensions for snap or for Canonical's services       |
+| Every question has the default answer "no" (section 16)                              | The countdown before the restart is not such a question: when the 60 seconds are over, the machine restarts. Ctrl-C cancels it                                                                                                                                                                                                           | the changes take effect only after a restart                                         |
+| The script never changes what the login screen remembers for a user (section 23)     | The first install makes "Ubuntu" the default session of the user who installs; uninstall puts back what was there                                                                                                                                                                                                                        | the look should be in use after the installation without a further step              |
+| Nothing is written to `/etc` (section 23)                                            | AppArmor rule files: programs that Debian confines with AppArmor may otherwise not read the look's folder and are drawn without the theme. The rules let all such programs read the look's folder and use the settings of the Ubuntu session, name none, and are removed by uninstall                                                    | AppArmor reads rules from `/etc` only                                                |
 
 Where the look differs from a real Ubuntu on purpose, without a rule
 being set aside, is listed in sections 8, 9, 11 and 12. The full list,
@@ -778,7 +783,7 @@ with the decisions, is in `docs/11-exceptions.md`.
 |-------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
 | Ubuntu's package archive: `archive.ubuntu.com`, and `old-releases.ubuntu.com` for releases that are no longer supported | the signed package lists and the packages of section 10                                             |
 | Debian's own package sources, as set up on the machine                                                                  | the two packages of section 13 that are read from the cache, and the packages installed from Debian |
-| The project's repository: `github.com`, `raw.githubusercontent.com`                                                     | one version number, to tell whether a newer script exists; the newer script itself, only on "yes"   |
+| The project's repository, through `raw.githubusercontent.com`                                                           | one version number, to tell whether a newer script exists; the newer script itself, only on "yes"   |
 
 Nothing is sent to any of them beyond the requests themselves.
 

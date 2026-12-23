@@ -1,4 +1,4 @@
-# ulook 1.0.3 — 8. Notices
+# ulook 1.0.4 — 8. Notices
 
 Index: [README.md](README.md). State: Decided (D35).
 
@@ -7,7 +7,7 @@ README, in the header of the script and in the output of the script.
 
 ## 8.1 Where each notice appears
 
-| Notice | README | Script header | `--help` | Start of install and update | Summary |
+| Notice | README | Script header | `--help` | Start of a first install | Summary |
 |---|---|---|---|---|---|
 | Disclaimer (8.2) | full text, near the top | short form | short form | short form | – |
 | Release notice (8.3) | table | – | – | one line | one line |
@@ -51,8 +51,10 @@ Full text for the README:
 
 Short form for the script:
 
-> Unofficial project, not affiliated with Canonical, Ubuntu, Debian or
-> GNOME. Provided without warranty; use at your own risk. See the README.
+> Note: ulook is an unofficial project, not affiliated with Canonical,
+> Ubuntu, Debian or GNOME.
+> Warning: it comes without warranty; you use it at your own risk. See
+> the README.
 
 ## 8.3 Release notice
 

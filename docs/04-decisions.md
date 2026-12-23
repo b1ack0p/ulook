@@ -1,4 +1,4 @@
-# ulook 1.0.3 — 4. Decisions
+# ulook 1.0.4 — 4. Decisions
 
 Index: [README.md](README.md).
 
@@ -8,7 +8,7 @@ they are kept because the other documents refer to them. How a decision
 is carried out is described in [05-structure.md](05-structure.md) and
 [06-algorithm.md](06-algorithm.md).
 
-All decisions are made (D1 to D90). None is open. D27 was replaced by
+All decisions are made (D1 to D94). None is open. D27 was replaced by
 D76 and D85 by D89; they are no longer listed.
 
 ## 4.1 Decisions
@@ -42,14 +42,14 @@ D76 and D85 by D89; they are no longer listed.
 | D | Decision | Rule |
 |---|---|---|
 | D80 | Exceptions. Where Debian is not broken and no important rule or decision is, a principle (rule 3, 4 or 5) may give way in a single case to bring a part of Ubuntu's look. Rules 1 and 2 take no exception. Each exception is a decision of its own. All of them are shown apart: in a document of their own (11-exceptions), in a section of the README, and in a section of the script that holds their code | 6 |
-| D21 | Exception to "files are used as they are": where a file of Ubuntu's names a path the script may not write to, the script writes a copy with that path fitted and nothing else changed (Shell mode, session entry, wallpaper lists and wallpaper values) | 1 over 3 |
+| D21 | Exception to "files are used as they are": where a file of Ubuntu's names a path the script may not write to, the script writes a copy with that path fitted and nothing else changed (Shell mode, session entry, wallpaper lists with the slide shows they name, and wallpaper values) | 1 over 3 |
 | D67 | Terminal colours follow from D66: the value that makes Ubuntu's palette the terminal's default is read from the defaults file in Ubuntu's own package of that terminal. Only that file is taken from the package | 3 |
 | D72 | Newer release: Ubuntu's terminal palette, whose name is read from the defaults file of Ubuntu's terminal package, is the value of a first profile that the look's defaults name as the terminal's default. Profiles added later do not get it. No file of Debian's is copied (05-structure 5.6) | 3 |
 | D75 | Older release: the terminal's background and text colour are read from the rule that Ubuntu's theme holds for the terminal and given to the default profile of Debian's terminal. The script holds no colour. When the rule or the terminal is not found, nothing is written (05-structure 5.6) | 3 |
 | D81 | The keyboard shortcut that opens the terminal comes as an exception to rule 3.6. Keys and name are read from Ubuntu's settings list of the settings daemon and written as one default entry in the list of user shortcuts of Debian's daemon. The command is that of Ubuntu's default terminal when Debian has it, otherwise that of Debian's default terminal. The shortcut exists in the Ubuntu session only (05-structure 5.6) | 3 |
 | D86 | Programs that Debian confines with AppArmor may read the look. Debian's profiles allow themes, icons, fonts and settings only in the standard folders, so a confined program in the Ubuntu session could not read the look's folder and was drawn without a theme (first seen: a browser's bars were transparent). The script writes one small rule file into the additions folder of each of AppArmor's shared rule files for desktop programs (themes, fonts, desktop data, settings); the rules give read access to the look's folder and access to the Ubuntu session's settings database, as Debian's own rules give for Debian's. The permission is general: no program or profile is named, and every profile that uses the shared rules gets it. AppArmor's own tool checks the rules before they are placed; without AppArmor nothing is written. `--uninstall` removes them and has AppArmor read its profiles anew, past its cache. Exception to the statement that nothing is written to `/etc` (11-exceptions 11.4) | 1 |
 | D73 | Debian's logo stands where the look's icons carry Ubuntu's (D8): the dock's applications button and the icons that Yaru names after the distributor. The files are those of Debian's own `desktop-base`; when they are absent, Ubuntu's icons stay. These are the only files of the look that are not Ubuntu's | 3 |
-| D79 | The dark and the high-contrast style of the desktop's own parts come as in Ubuntu. The script takes the variants of the Shell style sheet out of Ubuntu's theme resource, which Debian's Shell cannot load, and places them, unchanged, beside the style sheet, where Debian's Shell finds them (F6, F29; 05-structure 5.5) | the variants are not placed; the desktop's menus stay light in the dark style, and the README names it |
+| D79 | The dark and the high-contrast style of the desktop's own parts come as in Ubuntu. The script takes the variants of the Shell style sheet out of Ubuntu's theme resource, which Debian's Shell cannot load, and places them, unchanged, beside the style sheet, where Debian's Shell finds them (F6, F29; 05-structure 5.5) | 3 |
 
 ### Structure: one separate session
 
@@ -61,7 +61,7 @@ D76 and D85 by D89; they are no longer listed.
 | D68 | The Ubuntu session has a settings database of its own. Debian's session and the Ubuntu session do not see each other's settings; a setting made in one is not carried to the other | 1 |
 | D23 | The user's home folder is shared by every session. The settings are not (D68) | 5, 6 |
 | D76 | Fonts belong to the Ubuntu session alone. The session entry names a font configuration of the look, which reads Debian's configuration first and then the look's fonts; nothing is linked into the system's font folders. Taken: `fonts-ubuntu` and the font packages that Ubuntu's desktop package names and Debian has not installed (05-structure 5.4) | 3, 5 |
-| D62 | The Ubuntu session is the default session of the user who installs. Only a first install writes that user's record on the login screen, and `--uninstall` puts back what it held. A session the user chooses later stays chosen. The records of other users are never touched; a user added later starts in Debian's session (06-algorithm 6.5.6) | the record is not written, and the user chooses the session on the login screen |
+| D62 | The Ubuntu session is the default session of the user who installs. Only a first install writes that user's record on the login screen, and `--uninstall` puts back what it held. A session the user chooses later stays chosen. The records of other users are never touched; a user added later starts in Debian's session (06-algorithm 6.5.6) | 1 |
 | D32 | A copy of the script is kept below `/usr/local`, so that every command is at hand without a network | 1 |
 
 ### Releases and supported systems
@@ -70,7 +70,7 @@ D76 and D85 by D89; they are no longer listed.
 |---|---|---|
 | D10 | Ubuntu release used: the newest official release with the same GNOME Shell major version as the Debian in use. Never a version still in development | 4 |
 | D11 | If no official Ubuntu release matches, nothing is installed and the script says why | 1, 4, 6 |
-| D43 | C15 | the session entry is removed until a release matches |
+| D43 | When no official Ubuntu release matches an already installed look, the look stays in place and is reported as out of date | 1, 6 |
 | D12 | Supported Debian: Debian 13 and every later release, sid included. Debian 13 is the oldest; nothing older is supported | 4 |
 | D69 | The script holds one release number: that of the oldest supported Debian (D12). It stands once, in the tables, and is the only exception to "the script names no release and no version" | 4 |
 | D22 | GNOME Shell must be Debian's own package. If not, the script installs nothing | 1 |
@@ -88,17 +88,19 @@ D76 and D85 by D89; they are no longer listed.
 | D34 | Install, `--update` and `--reset` repair: the look is rebuilt from verified packages on every run. The script does not repair Debian's own packages | 1, 5 |
 | D18 | No command touches the user's files. Of the user's settings only those of the Ubuntu session are touched (D68), and only by `--reset` (those that came with the look, D89) and `--uninstall` | 1, 5 |
 | D89 | `--reset` returns what the script brought to the state of the first install, and touches nothing else. Of the settings these are: each key that Ubuntu's defaults give a value, and every key below the folder of a settings list the look ships (the extensions'). Which they are is read from the look's own files at the reset; the script names no setting to clear and none to keep. Every other setting of the Ubuntu session stays: keyboard layouts, the software centre's records, the choice of light or dark style, the order of the applications. Owner's decision of 2026-12-15; replaces D85, whose reset cleared everything but one named folder and so took the keyboard layouts with it | 1, 3, 5 |
+| D94 | At `--reset` the shortcuts the user added stay in the list of custom shortcuts, although Ubuntu's defaults give that list a value (D81). The look's own shortcut returns to its first state and comes back when the user had removed it. Narrows D89 | 1, 5 |
 | D59 | `--uninstall` removes everything the script installed. It touches neither the user's files nor anything the user installed | 1 |
 | D61 | After `--uninstall` the machine is back at Debian's default settings and look. Debian's settings were never changed (D68), so nothing has to be set back | 1 |
 | D39 | Ubuntu's files are brought up to date by hand, with `--update`. Version 1.0 has no hook and no timer | 1, 5 |
 | D40 | When a newer version of the script exists, the script says so, shows the link to the project's repository and asks. On "yes" it downloads and installs the newer script | 1, 6 |
-| D49 | C30 | the script shows the link only, and the user downloads the newer script |
+| D49 | A newer script is downloaded from the project's repository only, over an encrypted connection. It is installed only when it is complete and of the announced version | 1 |
 | D45 | Before it installs, updates, resets or removes anything, the script shows what it is about to do and asks for consent with yes or no. At a first install the disclaimer is shown before the first step, as a short note and warning | 5, 6 |
 | D46 | The default answer is "no". Without a terminal the script does not ask and the answer counts as "no". No option answers in advance: the script always asks | 1 |
 | D47 | `--reset` and `--uninstall` ask in the same way | 5 |
 | D83 | Output. Every command shows the same things in the same order and in the same form: the command and the script's version; what was found on this system (distribution, kernel, processor type, desktop and its version, kind of the graphical session, login screen, whether the look is installed and from which Ubuntu release); then seven steps, each under an underlined heading (checking the system, choosing the Ubuntu release, state of the installed look, what will be done, downloading and verifying, building the look, applying); then the result. A step that has nothing to do in a command says so and is not left out. Each piece of work is one line with its status, and the packages are named with version and size. The Ubuntu release is stated with its reason: it is the newest official release built on the GNOME Shell of this Debian. `--help` shows the usage, the seven steps, this system and the note and warning; it reads only (06-algorithm 6.15) | 5, 6 |
 | D84 | Diagnosis. A repeated install, `--update` and `--reset` name what is missing, damaged, out of date or not the script's, and say that it was put right: packages in the download cache, Debian packages the look needs, the paths outside the look's folder, and the files of the look. The files are found by comparing the newly built look with the installed one, file by file, before it is switched in. The repair itself stays the rebuild of D34 (06-algorithm 6.5.1) | 1, 5 |
-| D78 | A run that changed the system ends with a restart, after a countdown of 60 seconds: Enter restarts at once, Ctrl-C cancels, and when the time is up the machine restarts. A run that changed nothing does not restart; without a terminal nothing is restarted. The countdown is not a question of consent, so the default of D46 does not hold for it. What counts as a change: 06-algorithm 6.5.5 | 5 |
+| D78 | A run that changed the system ends with a restart, after a countdown of 60 seconds: Enter restarts at once, Ctrl-C cancels, and when the time is up the machine restarts. What is announced and what counts as a change: D91; without a terminal nothing is restarted. The countdown is not a question of consent, so the default of D46 does not hold for it. | 5 |
+| D91 | The restart is announced before the question, so that a "yes" is given with the knowledge of it. It follows only when the look in use changed: a file of the look, the session entry, the drop-in or a rule file differs, a Debian package was installed, or a setting was cleared. A new copy of the script, a package put back into the download cache or a new date in the script's records alone does not restart the machine (06-algorithm 6.5.5) | 5, 6 |
 | D60 | One run of the script at a time | 1 |
 
 ### Debian's packages and safety
@@ -108,9 +110,10 @@ D76 and D85 by D89; they are no longer listed.
 | D4 | Debian supplies only what is needed to run the look: the keyring, the list of Ubuntu releases, the libraries Ubuntu's extensions import, the tools of the script, and, on request, the terminal of D65 | goal, 3 |
 | D58 | From Debian the script installs only the packages the look needs, with their dependencies, after asking the user. It does not carry out Debian's general update. If a needed package cannot be found, the script asks and, on "yes", refreshes the package lists and goes on | 1, 5 |
 | D65 | Terminal: when the terminal that the Ubuntu release in use has as its default is not installed, the script says so and asks. On "yes" it installs Debian's own package of that terminal; on "no" it goes on without it. The script installs no other program | 1, 5 |
-| D28 | C18 | Ubuntu's own release list, as a stated exception to rule 2 |
-| D48 | C28 | the two packages are installed, after a question of their own |
-| D29 | C16 | signature and checksums verified by the script itself |
+| D92 | A "no" to the terminal of D65, given on a terminal, is remembered until the look is uninstalled: the same terminal is not offered again. The user can install it at any time with Debian's package manager, and the next run uses it | 5 |
+| D28 | The list of Ubuntu releases and their dates is read from Debian's package `distro-info-data` | 2 |
+| D48 | The keyring and the release list are downloaded as Debian packages and read from the cache, without being installed. When Debian does not give them, an installed look goes on with the copies of the last run | 1 |
+| D29 | Ubuntu's packages are found, verified and downloaded with apt itself, run with a configuration and folders of its own | 1, 4, 5 |
 | D57 | A path that already exists and was not written by the script is never overwritten: the script stops and names the path | 1 |
 | D63 | What the script brings must coexist with Debian and with itself: no conflict, no part blocking another, no duplicate, no excessive use of system resources | 1 |
 | D13 | Other themes or looks on the system are not checked and cause no warning | 1, 5 |
@@ -138,6 +141,7 @@ D76 and D85 by D89; they are no longer listed.
 | D87 | Version 1.0.1, of 2026-12-14, adds D86 and a first change of `--reset` (later replaced by D89) to version 1.0. It is published as a commit of its own on top of version 1.0, with its own tag and release | – |
 | D88 | Version 1.0.2, of 2026-12-15, changes documents only: the README gives the commands that set the theme and the icon set by hand after the chosen style and accent colour, and Ubuntu's default beside every setting; a watcher that would do the first by itself is refused (11-exceptions 11.7) | – |
 | D90 | Version 1.0.3, of 2026-12-15, brings D89 | – |
+| D93 | Version 1.0.4 brings D91, D92 and D94 and corrects the faults found by the audit of 2026-12-23 | – |
 | D55 | The repository is public. Its address is <https://github.com/b1ack0p/ulook> and stands in the script's tables. (First decided as an account named after the project; changed at publication) | – |
 | D56 | The project and its command are named `ulook` | – |
 

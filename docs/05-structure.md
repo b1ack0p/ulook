@@ -1,4 +1,4 @@
-# ulook 1.0.3 — 5. Structure
+# ulook 1.0.4 — 5. Structure
 
 Index: [README.md](README.md). The structure is decided (D21, D30, D32, D76).
 The checks named in the tables have passed
@@ -26,7 +26,7 @@ login screen
 | `/usr/local/share/ulook/` | the look's folder: everything below | folder |
 | `…/share/` | the data folder put in front for the Ubuntu session | Ubuntu's files |
 | `…/share/themes/`, `icons/`, `sounds/` | Yaru | Ubuntu's files, except the icon of the dock's applications button and the icons named after the distributor, which are Debian's logo (D73) |
-| `…/share/backgrounds/` | wallpapers | Ubuntu's files |
+| `…/share/backgrounds/` | wallpapers | Ubuntu's files; in the slide shows the paths are fitted (D21) |
 | `…/share/gnome-background-properties/` | wallpaper lists | generated (D21) |
 | `…/share/gnome-shell/theme/` | Yaru's Shell style | Ubuntu's files |
 | `…/share/gnome-shell/extensions/` | the four extensions | Ubuntu's files |
@@ -40,7 +40,7 @@ login screen
 | `…/dconf/own` | a second profile that names the session's settings database alone, without the defaults; used by `--reset` and `--uninstall` to read and clear the user's own values | generated |
 | `…/dconf/defaults.d/`, `…/dconf/defaults` | Ubuntu's default values as text, and their compiled form | generated |
 | `…/apparmor/` | the AppArmor rule files as built and checked (D86); empty without AppArmor | generated |
-| `…/state` | release in use, Shell major version, date; for each Ubuntu package its name, version, file, size and checksum; the Debian packages the script itself installed, dependencies included; the user whose default session the install set and what that user's record held before (D62); carried over when the folder is rebuilt (D59) | generated |
+| `…/state` | release in use, Shell major version, date; for each Ubuntu package its name, version, file, size and checksum; the Debian packages the script itself installed, dependencies included; the user whose default session the install set and what that user's record held before (D62); the terminal that was declined (D92); carried over when the folder is rebuilt (D59) | generated |
 | `…/manifest` | every path written outside the look's folder; a path is entered before it is written (D57) | generated |
 | marker file | written first into every folder the script creates (look's folder, staging folder, cache); tells the script's own folders from foreign ones (D57) | generated |
 | `/usr/local/share/ulook.new/` | staging folder: the look is built and verified here, then renamed to the look's folder; absent between runs | folder |
@@ -48,9 +48,9 @@ login screen
 | `/usr/local/share/wayland-sessions/<name>.desktop` | session entry; written last, removed first | generated (D21) |
 | `/usr/local/lib/systemd/user/gnome-session@<name>.target.d/` | Ubuntu's session drop-in | Ubuntu's file |
 | `/usr/local/sbin/ulook` | copy of the script (D32). Found by the administrator's command path, so every command is run as `sudo ulook …` | file |
-| `/var/cache/ulook/` | apt's private folders; the downloaded Ubuntu packages; the two Debian packages of D48, unpacked; the earlier copy of the script after a script update (D40) | cache |
+| `/var/cache/ulook/` | apt's private folders; the downloaded Ubuntu packages; the two Debian packages of D48, unpacked; the last newer script that was downloaded (D40); the GNOME Shell version of each Ubuntu series already looked at. Unpacked packages only while the script runs | cache |
 | `/var/log/ulook.log` | record of the last run; readable by the administrator only; holds no user's settings | log |
-| `/run/lock/ulook.lock` | lock of the running script (D60); gone at the latest with the next start of the machine | lock |
+| `/run/lock/ulook.lock` | lock of the running script (D60); an empty file that stays after a run; gone with `--uninstall` or the next start of the machine | lock |
 | `/etc/apparmor.d/abstractions/<part>.d/ulook` | AppArmor rule files (D86), one for each shared rule file that exists: `gtk`, `fonts`, `freedesktop.org`, `dconf`. The same rules in each: read access to the look's folder, and access to the Ubuntu session's settings database as Debian's rules give it for Debian's (a profile may use any one of the shared files). Copies of `…/apparmor/<part>`; absent without AppArmor | generated |
 
 `<name>` is taken from Ubuntu's own session entry.
@@ -153,7 +153,7 @@ and holds no value of the script's own.
 |---|---|
 | Session entry | Ubuntu's session entry |
 | Shell mode | Ubuntu's Shell mode |
-| Wallpaper lists | Ubuntu's wallpaper lists |
+| Wallpaper lists and slide shows | Ubuntu's wallpaper lists and the slide shows they name |
 | Font configuration files of Ubuntu's font packages | Ubuntu's files, with the paths of the fonts fitted to the look's folder (D21, D76) |
 | Default values | Ubuntu's defaults files; the name of the first profile of a profile list and of the shortcut's entry is the script's; the terminal's colours are read from Ubuntu's theme and the terminal's shortcut from Ubuntu's settings list of the daemon (5.6) |
 | Settings profile | fixed two-line form |

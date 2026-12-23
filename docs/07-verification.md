@@ -1,4 +1,4 @@
-# ulook 1.0.3 — 7. Verification
+# ulook 1.0.4 — 7. Verification
 
 Index: [README.md](README.md).
 
@@ -73,7 +73,7 @@ and what was seen is in the project's record of the runs (7.7).
 | C17 | Every package of 03-parts 3.1 is in the main component; updates of a release are found; where the packages of an ended release are served; the keyring of the oldest supported Debian verifies the newest Ubuntu release | D29, 6.6 | Passed. The archive of ended releases was not exercised: the release for Debian 13 is still served by the main archive (finding 10) |
 | C18 | Answered by F22 for today. Still to watch: how long after a new Ubuntu release the current official Debian release lists it | D28 | Open: to watch at the next Ubuntu release |
 | C19 | `--uninstall`, also when run from inside the Ubuntu session: nothing of the look remains; the Debian packages the script installed are gone, and those that were there before are not; the login screen offers Debian's session again by itself; Debian's session shows Debian's default settings and look, also for a user who had chosen Ubuntu's wallpaper or theme; a picture of the user's own is still set; no file of the user's has changed | D59, D61 | Passed |
-| C20 | Download size, disk use and run time | 6.2 | Measured: download about 250 to 270 MB; look's folder 411 to 437 MB; cache about 700 MB; first install 2 to 8 minutes; `--update` with nothing new about 10 seconds |
+| C20 | Download size, disk use and run time | 6.2 | Measured: download about 250 to 270 MB; look's folder 411 to 437 MB; cache about 700 MB during a run, 260 to 300 MB after it (since version 1.0.4); first install 2 to 8 minutes; `--update` with nothing new about 10 seconds |
 | C21 | Whether Ubuntu's keyboard shortcut for the terminal can be had from Ubuntu's files | 03-parts 3.5 | Answered: no file sets it as a default on Debian. Delivered as an exception (D81, C39) |
 | C22 | 25.04 ships two session entries; which of them the login screen shows | 5.4 | Answered: the entry whose name is the session's is placed; the login screen shows one "Ubuntu" |
 | C23 | Answered by F17: every tool is present by default except the two packages of D48; downloads use apt, so no other download tool is needed. To confirm on a real installation | D31 | Passed |
@@ -83,7 +83,7 @@ and what was seen is in the project's record of the runs (7.7).
 | C27 | On a Debian older than the oldest supported one, and on another processor type than the 64-bit PC, the script stops before it changes anything and says why | D12, D33, D38 | Passed for the Debian release; the processor type at level 1 only |
 | C28 | The keyring and the release list can be downloaded as Debian packages with the system's apt, unpacked in the cache and used from there, without being installed; a newer version in Debian is picked up at the next run | D48 | Passed |
 | C29 | The questions: Enter alone means "no"; without a terminal nothing is asked and nothing is changed; no option answers in advance; after "no" the system is unchanged | D45, D46, D47 | Passed |
-| C30 | apt's own downloader fetches a single file over an encrypted connection from the project's repository: the version number, and the newer script | D40, D49 | Passed: with an older script installed, the newer one is offered with its version and the repository's link; on "no" the installed script stays and the run goes on; on "yes" the script is downloaded, replaces the installed copy and is identical to the repository's; the earlier copy is kept in the cache |
+| C30 | apt's own downloader fetches a single file over an encrypted connection from the project's repository: the version number, and the newer script | D40, D49 | Passed: with an older script installed, the newer one is offered with its version and the repository's link; on "no" the installed script stays and the run goes on; on "yes" the script is downloaded, replaces the installed copy and is identical to the repository's; the downloaded file stays in the cache |
 | C31 | With a foreign file or folder at one of the script's paths, every command ends before any change and names the path; a staging folder left by an interrupted run is cleaned up | D57 | Passed |
 | C32 | With package lists that lack a needed package: the script asks, refreshes the lists only on "yes" and then goes on; on "no" nothing has changed. On a system that is not fully upgraded: it upgrades nothing, ends before any change and says what the user has to do. A second run started during a run ends at once; a run killed halfway leaves no lock | D58, D60 | Passed |
 | C33 | The common rules of 06-algorithm 6.5.3: each command without an installed look; an older script started beside a newer installed copy; `--reset` without a calling user; the exit status of every outcome; the log holds no user's values | 6.5.3 | Passed |
@@ -94,7 +94,7 @@ and what was seen is in the project's record of the runs (7.7).
 | C38 | Dark style of the desktop (D79). In the Ubuntu session with the dark style chosen, the quick settings menu, the calendar and the notifications are dark; with the light style they are light; the change happens while the session runs, without a new login. With high contrast switched on the Shell loads Yaru's high-contrast style sheet. The journal names no missing file of the style sheet. Debian's session is unchanged | D79; F29 | Passed |
 | C39 | Terminal shortcut (D81). After an install or `--update` the look's defaults hold one entry in the list of user shortcuts, with Ubuntu's keys and name and the command of the terminal. In the Ubuntu session the keys open the terminal. Debian's session has no such entry | D81 | Passed |
 | C40 | Output (D83). Install, repeated install, `--update`, `--reset` and `--uninstall` show the command, this system, the same seven headings in the same order and a result; a step with nothing to do says so; every value of "This system" is the one the machine has; a first install shows the note and warning before the first step and no other run does. `--help` shows usage, the seven headings, this system and the note, without administrator rights and without writing | D83 | Passed on the three releases |
-| C41 | Diagnosis (D84). With a file of the look deleted, one changed, one added, the session entry deleted, one package of the download cache deleted and one damaged: the next run names each of the six before and after the question, downloads the two packages again, shows four differences as put right and counts them in the result. The run after it finds nothing, changes nothing and does not restart. After a new script alone, only the script copy is named | D84 | Passed on the three releases |
+| C41 | Diagnosis (D84). With a file of the look deleted, one changed, one added, the session entry deleted, one package of the download cache deleted and one damaged: the next run names each of the six before and after the question, downloads the two packages again, shows four differences as put right and counts them in the result. The run after it finds nothing, changes nothing and does not restart. After a new script alone, only the script copy is named and the machine does not restart (D91) | D84 | Passed on the three releases |
 | C42 | Reset (D89). With values in the Ubuntu session's database of the calling user, some of settings that came with the look and some of others (keyboard layouts, the software centre's time stamps, the style): `--reset` shows and clears the first and leaves the others whole; with the user's settings service running and without it; Debian's own database and the log hold nothing of it | D89, 6.5.2 | Passed on the three releases |
 | C43 | AppArmor (D86). After install the rule files stand in the additions folders and a program confined by a profile that uses the shared rules reads a file of the look, which it could not before; with AppArmor absent nothing is written; a damaged or deleted rule file is named and written again; after `--uninstall` the files and the folders the script made are gone and the read is refused again; Debian's own AppArmor files are unchanged | D86 | Passed on the three releases |
 
@@ -120,7 +120,7 @@ State: Decided (D51).
 | Level | Where | What | Passed when |
 |---|---|---|---|
 | 1 | anywhere; no Debian and no network needed | syntax check and static analysis of the script; each function run against sample input written for the tests (a session entry, a Shell mode, defaults files, a release list, package lists in every known shape); every command with "yes", "no" and no terminal, the answers given through a terminal the test provides; a run answered with "no" leaves nothing behind | every test passes, without exception |
-| 2 | clean virtual machines: the matrix of 7.4 | checks C8 to C41 with the script; install, login, update, reset, uninstall; the variants | every check is recorded as a fact |
+| 2 | clean virtual machines: the matrix of 7.4 | checks C8 to C43 with the script; install, login, update, reset, uninstall; the variants | every check is recorded as a fact |
 | 3 | one real machine in daily use, last | install, login, daily use, update, uninstall | Debian's own session is the same before and after |
 
 The sample input holds no file of Ubuntu's (rule 3.3). Screenshots for
@@ -130,9 +130,9 @@ the README are taken at level 2 (D52).
 
 | Level | State |
 |---|---|
-| 1 | passed: 171 tests, syntax check and static analysis |
+| 1 | passed: 205 tests, syntax check and static analysis |
 | 2 | passed on Debian 13, the next release and sid, except C18. With the final script: the cycle of uninstall, install, `--update`, damage, repair, repeated run, `--reset`, uninstall and install ends with 0 at every step, and files, packages, package sources, Debian's settings database and the home folder are identical before the install and after the uninstall |
-| Comparison with real Ubuntu 25.04 and 26.10 | the files of the extensions, themes, fonts and wallpapers are identical, except the icons that carry Debian's logo (D73) and the Shell's two style sheets of D79, which Debian has besides; the generic font names give the same fonts; of about 1350 settings values that both systems have, 13 differ, each explained (record, seventh run). Repeated with the published script against the kept records of the two Ubuntu installations (record, twenty-fourth run) |
+| Comparison with real Ubuntu 25.04 and 26.10 | the files of the extensions, themes, fonts and wallpapers are identical, except the slide show of the wallpapers, whose paths are fitted since version 1.0.4 (D21), the icons that carry Debian's logo (D73) and the Shell's two style sheets of D79, which Debian has besides; the generic font names give the same fonts; of about 1350 settings values that both systems have, 13 differ, each explained (record, seventh run). Repeated with the published script against the kept records of the two Ubuntu installations (record, twenty-fourth run) |
 | 3 | one real machine, Debian 13: install, `--update` three times, daily use in the Ubuntu session, `--reset`, `--uninstall`. The Ubuntu session started by itself and the read-only checks passed. After `--reset` the session was at its first state. After `--uninstall` Debian's own session started by itself with its look and settings as before; its settings database was unchanged, by checksum, through all of it; nothing of the look is left outside the user's home folder |
 
 Open:
@@ -144,7 +144,7 @@ Open:
 
 ## 7.7 Results
 
-The record of every run, with the findings numbered 1 to 92, is a
+The record of every run, with the findings numbered 1 to 118, is a
 working file of the project and is not published. References in the
 documents to "07-verification 7.7, finding N", to "record, finding N"
 or to a numbered run mean that record.
