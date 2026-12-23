@@ -1,4 +1,4 @@
-# ulook 1.0.7 — 4. Decisions
+# ulook 1.0.8 — 4. Decisions
 
 Index: [README.md](README.md).
 
@@ -8,7 +8,7 @@ they are kept because the other documents refer to them. How a decision
 is carried out is described in [05-structure.md](05-structure.md) and
 [06-algorithm.md](06-algorithm.md).
 
-All decisions are made (D1 to D101). None is open. D27 was replaced by
+All decisions are made (D1 to D103). None is open. D27 was replaced by
 D76 and D85 by D89; they are no longer listed.
 
 ## 4.1 Decisions
@@ -104,6 +104,7 @@ D76 and D85 by D89; they are no longer listed.
 | D84 | Diagnosis. A repeated install, `--update` and `--reset` name what is missing, damaged, out of date or not the script's, and say that it was put right: packages in the download cache, Debian packages the look needs, the paths outside the look's folder, and the files of the look. The files are found by comparing the newly built look with the installed one, file by file, before it is switched in. The repair itself stays the rebuild of D34 (06-algorithm 6.5.1) | 1, 5 |
 | D78 | A run that changed the system ends with a restart, after a countdown of 60 seconds: Enter restarts at once, Ctrl-C cancels, and when the time is up the machine restarts. What is announced and what counts as a change: D91; without a terminal nothing is restarted. The countdown is not a question of consent, so the default of D46 does not hold for it. | 5 |
 | D91 | The restart is announced before the question, so that a "yes" is given with the knowledge of it. It follows only when the look in use changed: a file of the look, the session entry, the drop-in or a rule file differs, a Debian package was installed, or a setting was cleared. A new copy of the script, a package put back into the download cache or a new date in the script's records alone does not restart the machine (06-algorithm 6.5.5) | 5, 6 |
+| D102 | A change of the look that still waits for a restart is remembered until the machine has restarted. Until then every command that ends normally announces the restart and offers it again with the countdown, also when it changed nothing itself, `--reset` and `--uninstall` included. After a restart nothing is offered without a new change (06-algorithm 6.5.5) | 5, 6 |
 | D60 | One run of the script at a time | 1 |
 
 ### Debian's packages and safety
@@ -149,6 +150,7 @@ D76 and D85 by D89; they are no longer listed.
 | D97 | Version 1.0.5 brings D95, D96, D98 and the new form of D71, and corrects the lists of what comes and what does not after a comparison with Ubuntu 25.04 and 26.10 | – |
 | D99 | Version 1.0.6 brings the new form of D40: before it, the script ended after it had replaced itself, and the user had to start it again | – |
 | D101 | Version 1.0.7 brings D100 | – |
+| D103 | Version 1.0.8 brings D102 | – |
 | D55 | The repository is public. Its address is <https://github.com/b1ack0p/ulook> and stands in the script's tables. (First decided as an account named after the project; changed at publication) | – |
 | D56 | The project and its command are named `ulook` | – |
 

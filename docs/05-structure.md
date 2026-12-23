@@ -1,4 +1,4 @@
-# ulook 1.0.7 — 5. Structure
+# ulook 1.0.8 — 5. Structure
 
 Index: [README.md](README.md). The structure is decided (D21, D30, D32, D76).
 The checks named in the tables have passed
@@ -51,6 +51,7 @@ login screen
 | `/usr/local/sbin/ulook` | copy of the script (D32). Found by the administrator's command path, so every command is run as `sudo ulook …` | file |
 | `/var/cache/ulook/` | apt's private folders; the downloaded Ubuntu packages; the two Debian packages of D48, unpacked; the last newer script that was downloaded (D40); the GNOME Shell version of each Ubuntu series already looked at. Unpacked packages only while the script runs | cache |
 | `/var/log/ulook.log` | record of the last run; readable by the administrator only; holds no user's settings | log |
+| `/run/ulook.restart` | there while a change of the look waits for a restart (D102); an empty file, gone with the restart; stays after `--uninstall` until then | mark |
 | `/run/lock/ulook.lock` | lock of the running script (D60); an empty file that stays after a run; gone with `--uninstall` or the next start of the machine | lock |
 | `/etc/apparmor.d/abstractions/<part>.d/ulook` | AppArmor rule files (D86), one for each shared rule file that exists: `gtk`, `fonts`, `freedesktop.org`, `dconf`. The same rules in each: read access to the look's folder, and access to the Ubuntu session's settings database as Debian's rules give it for Debian's (a profile may use any one of the shared files). Copies of `…/apparmor/<part>`; absent without AppArmor | generated |
 

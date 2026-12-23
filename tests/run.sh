@@ -821,7 +821,7 @@ check "cache: unpacked files and unused packages go, used ones stay" \
 # Ends a run by a signal while its Debian packages are not yet recorded in the look; prints the status and what was removed.
 interrupted() {
   mkdir -p "$T/sig/look.new" "$T/sig/unpack" && : >"$T/sig/look.new/.ulook" && : >"$T/sig/look.new/state"
-  run "LOOK=\$T/sig/look STAGE=\$T/sig/look.new OLD=\$T/sig/look.old CACHE=\$T/sig/none LOCK=\$T/sig/lock NEW_DEBS=(lib)
+  run "LOOK=\$T/sig/look STAGE=\$T/sig/look.new OLD=\$T/sig/look.old CACHE=\$T/sig/none LOCK=\$T/sig/lock RESTART_MARK=$T/restart-mark NEW_DEBS=(lib)
     installed() { :; }; removal_of() { echo lib; }; apt-get() { echo \"\$*\" >\$T/sig/removed; }; ((EUID == 0)) || eval \"\$(declare -f begin | sed '/EUID == 0/d')\"
     begin; $2; kill -$1 \$BASHPID; sleep 2; echo went-on" >/dev/null 2>&1
   echo "$? $(cat "$T/sig/removed" 2>/dev/null | grep -c 'remove -y lib')"
@@ -957,16 +957,33 @@ if command -v script >/dev/null; then
     "$(live "LOG=$T/live.log; : >\$LOG; doing Label; did done" | tr '\r' '\n' | grep -v '^ *$' | tail -n 1 | tr -s ' ')$(grep -c working "$T/live.log")" "Label done0"
 fi
 
+# ---- 1.0.8: a restart that is still due is remembered (D102)
+
+mkdir -p "$T/due"
+DUE='RESTART_MARK=$T/due/mark; [[ ! -e $RESTART_MARK ]] || DUE=1; restart() { echo RESTART; }'
+check "restart due: without a change nothing is noted or offered" \
+  "$(run "$DUE; finish; [[ ! -e \$RESTART_MARK ]] && echo clean")" clean
+check "restart due: a change is noted and the restart offered" \
+  "$(run "$DUE; CHANGED=1; finish; [[ -e \$RESTART_MARK ]] && echo noted" | tr '\n' ' ')" "RESTART noted "
+check "restart due: without a restart since, the next run offers it again" \
+  "$(run "$DUE; finish" | grep -c 'RESTART\|earlier change')" 2
+check "restart due: a reset without a look offers it too" \
+  "$(run "$DUE; calling_user() { echo u 1 /h; }; LOOK=$T/none; cmd_reset; finish" | grep -c RESTART)" 1
+check "restart due: it is announced in place of the possible one" \
+  "$(run "$DUE; announce_restart" | grep -c 'earlier change')" 1
+rm "$T/due/mark"
+check "restart due: after a restart nothing is offered" "$(run "$DUE; finish; echo end")" end
+
 # A look with its paths, removed by a stand-in for the administrator.
 W=$T/gone
 mkdir -p "$W/look" "$W/cache" "$W/out/made" "$W/home/.config/dconf"
 touch "$W/look/.ulook" "$W/cache/.ulook" "$W/out/made/unit" "$W/out/entry" "$W/out/foreign" "$W/home/.config/dconf/ulook" "$W/home/.config/dconf/user"
 printf '%s\n' "$W/out/made/" "$W/out/made/unit" "$W/out/entry" >"$W/look/manifest"
 printf 'series=s\nrelease=1\nshell_major=1\n' >"$W/look/state"
-GONE='LOOK=$T/gone/look STAGE=$T/gone/new OLD=$T/gone/old CACHE=$T/gone/cache LOG=$T/gone/log LOCK=$T/gone/lock
+GONE='LOOK=$T/gone/look STAGE=$T/gone/new OLD=$T/gone/old CACHE=$T/gone/cache LOG=$T/gone/log LOCK=$T/gone/lock RESTART_MARK=$T/restart-mark
   OWN_DIRS=("$LOOK" "$STAGE" "$OLD" "$CACHE"); system_info() { :; }; restart() { echo RESTART; }; calling_user() { echo "u 1 $T/gone/home"; }'
 check "uninstall: a no changes nothing" "$(run "$GONE; need_consent() { exit 3; }; cmd_uninstall" >/dev/null; echo "$? $([[ -e $W/look && -e $W/out/entry ]] && echo there)")" "3 there"
-run "$GONE; need_consent() { :; }; cmd_uninstall" >"$T/gone.txt"
+run "$GONE; need_consent() { :; }; cmd_uninstall; finish" >"$T/gone.txt"
 check "uninstall: the session entry goes first, the restart was announced and follows" \
   "$(grep -E 'removed$|RESTART|machine restarts' "$T/gone.txt" | sed "s|$W||g; s/  */ /g" | sed -n '1s/ at the end.*//p; 2p; $p' | tr '\n' '|')" \
   "If the run changes the look, the machine restarts| /out/entry removed|RESTART|"

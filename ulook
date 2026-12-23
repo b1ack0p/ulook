@@ -28,7 +28,7 @@ set -Eeuo pipefail
 
 # ---------------------------------------------------------------- 2. Tables
 
-VERSION=1.0.7
+VERSION=1.0.8
 NAME=ulook
 
 LOOK=/usr/local/share/$NAME
@@ -38,6 +38,8 @@ CACHE=/var/cache/$NAME
 OWN_DIRS=("$LOOK" "$STAGE" "$OLD" "$CACHE")
 LOG=/var/log/$NAME.log
 LOCK=/run/lock/$NAME.lock
+# There while a change of the look waits for a restart; the restart itself empties the folder.
+RESTART_MARK=/run/$NAME.restart
 SELF=/usr/local/sbin/$NAME
 ENTRY_KIND=wayland-sessions
 UNIT_KIND=lib/systemd/user
@@ -374,6 +376,8 @@ MSG_SUM_MORE="What Ubuntu's look cannot bring to Debian is listed in the README.
 MSG_SUM_LOGIN="The look is used by choosing \"%s\" on the login screen."
 MSG_SUM_DEFAULT="\"%s\" is now the default session of user %s on the login screen."
 MSG_SUM_NO_DEFAULT="The default session of user %s could not be set."
+MSG_PLAN_DUE="An earlier change still waits for a restart: the machine restarts at the end, after a countdown of %s seconds that Ctrl-C cancels. Save your work first."
+MSG_SUM_DUE="This run changed nothing that needs a restart, but an earlier change still waits for one."
 MSG_SUM_SAME="Nothing was damaged or missing. Nothing changed. No restart is needed."
 MSG_SUM_NO_RESTART="The look itself did not change. No restart is needed."
 MSG_RESTART="The changes take effect after a restart. Restarting in %s seconds: Enter restarts now, Ctrl-C cancels."
@@ -395,6 +399,7 @@ OFFLINE=0
 KEPT=0
 DECLINED=0
 CHANGED=0
+DUE=0
 DEFAULT_USER=""
 DEFAULT_DONE=""
 CURRENT=""
@@ -682,11 +687,11 @@ restart() {
     say "$MSG_RESTART_NO_TTY" "$RESTART_HINT"
     return 0
   fi
-  say "$MSG_RESTART" "$RESTART_WAIT"
   # Ctrl-C is read as a key: as a signal it never arrives when the script was started with that signal ignored.
   TTY_WAS=$(stty -g)
   stty intr undef
   trap 'cancelled=1' INT
+  say "$MSG_RESTART" "$RESTART_WAIT"
   while read -r -s -n 1 -t 0.05 key; do [[ $key != "$CTRL_C" ]] || cancelled=1; done
   end=$((SECONDS + RESTART_WAIT)) key=""
   while ((left > 0 && cancelled == 0)); do
@@ -739,6 +744,7 @@ begin() {
   log "$NAME $VERSION ${1:-install}"
   recover
   find_left
+  [[ ! -e $RESTART_MARK ]] || DUE=1
   trap 'log "stopped at line $LINENO"' ERR
   trap cleanup EXIT
   # Without these, the cleanup would see the status 0 when a signal ends the run.
@@ -1168,7 +1174,7 @@ missing_imports() {
   for pkg in "${EXT_PKGS[@]}"; do
     verified "$pkg" || continue
     dpkg-deb --fsys-tarfile "$(deb_file "$pkg")" |
-      tar -x -O --wildcards "${EXTENSIONS[@]/#/*/$EXT_DIR/}" 2>>"$LOG" || true
+      tar -x -O --wildcards "${EXTENSIONS[@]/#/*/$EXT_DIR/}" 2>/dev/null || true
   done | grep -aoE "$IMPORT_PATTERN" | sed 's|.*[/.]||' | sort -u |
     grep -vxF -f <(find "$TYPELIB_ROOT" -name '*.typelib' -printf '%f\n' | sed 's/-[^-]*$//') || true
 }
@@ -2187,9 +2193,9 @@ summary() {
   [[ $DEFAULT_DONE != yes ]] || say "$MSG_SUM_DEFAULT" "$SESSION_LABEL" "$DEFAULT_USER"
   [[ $DEFAULT_DONE != no ]] || say "$MSG_SUM_NO_DEFAULT" "$DEFAULT_USER"
   [[ -z $RESET_USER ]] || say "$MSG_RESET_DONE"
-  if ((CHANGED == 0 && ${#FETCH[@]} + REPAIRED == 0)); then
+  if ((CHANGED + DUE == 0 && ${#FETCH[@]} + REPAIRED == 0)); then
     say "$MSG_SUM_SAME"
-  elif ((CHANGED == 0)); then
+  elif ((CHANGED + DUE == 0)); then
     say "$MSG_SUM_NO_RESTART"
   fi
 }
@@ -2201,8 +2207,10 @@ keep_look() {
   row "$MSG_S_LOOK" "$(installed_line)"
   step 4
   if [[ -n $RESET_USER ]]; then
-    say "$MSG_PLAN_RESTART" "$RESTART_WAIT"
+    announce_restart
     reset_consent
+  elif ((DUE)); then
+    announce_restart
   else
     say "$MSG_NOTHING"
   fi
@@ -2243,7 +2251,7 @@ cmd_install() {
   step 3
   look_state
   step 4
-  say "$MSG_PLAN_RESTART" "$RESTART_WAIT"
+  announce_restart
   offer_terminal
   simulate_debs
   consent
@@ -2271,6 +2279,7 @@ cmd_install() {
   step 7
   install_debs
   activate
+  ((CHANGED == 0)) || : >"$RESTART_MARK"
   work "$MSG_A_TIDY" "$ST_DONE" tidy_cache
   if [[ -n $DEFAULT_USER ]]; then
     doing "$(fmt "$MSG_A_DEFAULT" "$DEFAULT_USER")"
@@ -2281,9 +2290,19 @@ cmd_install() {
   summary
 }
 
-# Ends a run that built the look: the restart when something changed, then the status of a declined update.
+# Says before the question that the run may end, or will end, with a restart.
+announce_restart() {
+  if ((DUE)); then say "$MSG_PLAN_DUE" "$RESTART_WAIT"; else say "$MSG_PLAN_RESTART" "$RESTART_WAIT"; fi
+}
+
+# Ends a run: the restart when this run or an earlier one changed the look, then the status of a declined update.
 finish() {
-  ((CHANGED == 0)) || restart
+  if ((CHANGED)); then
+    : >"$RESTART_MARK"
+  elif ((DUE)); then
+    say "$MSG_SUM_DUE"
+  fi
+  ((CHANGED + DUE == 0)) || restart
   ((DECLINED == 0)) || exit 3
 }
 
@@ -2317,7 +2336,7 @@ change_dconf() {
 # Returns the look to its first state for the calling user: the steps of an update, then the settings cleared.
 cmd_reset() {
   read -r RESET_USER RESET_UID RESET_HOME < <(calling_user) || die "$MSG_RESET_NO_USER"
-  [[ -d $LOOK ]] || { say "$MSG_RESET_NONE"; exit 0; }
+  [[ -d $LOOK ]] || { say "$MSG_RESET_NONE"; return 0; }
   cmd_install
 }
 
@@ -2364,7 +2383,7 @@ uninstall_consent() {
   ((${#STAY[@]} == 0)) || say "$MSG_UNINSTALL_KEPT" "${STAY[*]}"
   [[ -z $user ]] || say "$MSG_UNINSTALL_DB" "$user"
   [[ $DEFAULT_DONE != back ]] || say "$MSG_UNINSTALL_DEFAULT" "$DEFAULT_USER"
-  ((CHANGED == 0)) || say "$MSG_PLAN_RESTART" "$RESTART_WAIT"
+  ((CHANGED + DUE == 0)) || announce_restart
   need_consent "$MSG_Q_UNINSTALL"
 }
 
@@ -2414,6 +2433,7 @@ cmd_uninstall() {
   say "$MSG_NOTHING"
   step 7
   remove_written
+  ((CHANGED == 0)) || : >"$RESTART_MARK"
   [[ $DEFAULT_DONE != back ]] || doing "$(fmt "$MSG_A_DEFAULT" "$DEFAULT_USER")"
   default_back "$before"
   if [[ $DEFAULT_DONE == back ]]; then did "$ST_BACK"; elif [[ -n $CURRENT ]]; then did "$ST_FAILED"; fi
@@ -2438,7 +2458,6 @@ cmd_uninstall() {
   LOG=/dev/null
   title "$MSG_RESULT"
   say '%s' "$ending"
-  ((CHANGED == 0)) || restart
 }
 
 # Shows usage, the steps of every command, this system and the note and warning; nothing is written.
@@ -2476,6 +2495,7 @@ main() {
     --uninstall)
       begin "$1"
       cmd_uninstall
+      finish
       ;;
     --help) cmd_help ;;
     *) printf '%s\n' "$MSG_USAGE" >&2 && exit 2 ;;

@@ -387,11 +387,13 @@ script says so before its question:
 | `--update`, repeated install | when a file of the look changed or a Debian package was installed; not for a new copy of the script or a repaired download cache alone |
 | `--reset`                    | as `--update`, and when a setting was cleared                                                                                          |
 | `--uninstall`                | when a look was installed                                                                                                              |
-| a run that changed nothing   | never                                                                                                                                  |
+| a run that changed nothing   | only when an earlier change still waits for its restart                                                                                |
 
 The restart follows a countdown of 60 seconds. Enter restarts at once,
 Ctrl-C cancels. When the time is up the machine restarts. Without a
 terminal nothing is restarted, and the script names the command.
+After a cancelled restart every further run offers it again, until the
+machine has restarted.
 
 | Exit status   | Meaning                                                                            |
 |---------------|------------------------------------------------------------------------------------|
@@ -439,7 +441,8 @@ The script asks only for "yes" or "no". It asks for no data.
   Ubuntu releases to find the one that fits, later runs only at that one
   and at new ones.
 - When there is nothing new to download or install, the run asks nothing.
-- When a run did not change the look, the machine is not restarted.
+- When a run did not change the look, the machine is not restarted,
+  unless an earlier change still waits for its restart.
 - When a newer script exists, `--update` says so, shows the link and
   fetches it only on "yes". The newer script then goes on by itself
   with the same command. (Versions up to 1.0.5 end at this point; run
@@ -736,6 +739,7 @@ session by itself.
 | `/usr/local/sbin/ulook`                                                | a copy of the script                                                                                                                                                                                  |
 | `/var/cache/ulook/`                                                    | the downloaded packages and package lists; while the script runs also the unpacked packages                                                                                                           |
 | `/var/log/ulook.log`                                                   | record of the last run; readable by the administrator only                                                                                                                                            |
+| `/run/ulook.restart`                                                   | notes that a change waits for a restart; an empty file, gone with the restart                                                                                                                         |
 | `/run/lock/ulook.lock`                                                 | keeps a second run from starting; an empty file that stays until uninstall or the next start of the machine                                                                                           |
 | `.config/dconf/ulook` in a user's home folder                          | the settings of the Ubuntu session. It is created by the system's settings service at the first login to the Ubuntu session, beside Debian's own settings                                             |
 | The login screen's record of the last session of the user who installs | set to "Ubuntu" by the first install, through the system's accounts service; put back by uninstall. No file is written by the script for it                                                           |

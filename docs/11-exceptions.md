@@ -1,4 +1,4 @@
-# ulook 1.0.7 — 11. Exceptions
+# ulook 1.0.8 — 11. Exceptions
 
 Index: [README.md](README.md). State: Decided (D80).
 

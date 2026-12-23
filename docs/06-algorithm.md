@@ -1,4 +1,4 @@
-# ulook 1.0.7 — 6. Algorithm
+# ulook 1.0.8 — 6. Algorithm
 
 Index: [README.md](README.md). State: decided; the checks of
 [07-verification.md](07-verification.md) have passed. This document describes what
@@ -217,7 +217,7 @@ Never touched: the user's files, the user's own installations, the
 user's other settings, the records of other users on the login screen
 (D62).
 
-### 6.5.5 Restart (D78)
+### 6.5.5 Restart (D78, D102)
 
 A run that changed the look in use ends with a restart of the machine.
 The script says so before the question (D91).
@@ -239,7 +239,12 @@ The script says so before the question (D91).
 | Keys typed before the countdown | do not count as the answer |
 | No terminal, or the terminal goes away | no restart; the script names the command |
 | The restart cannot be started | the script says so and names the command |
-| The look did not change | no countdown; the summary says that no restart is needed |
+| The look did not change, and no earlier change waits | no countdown; the summary says that no restart is needed |
+| The look did not change, but the machine has not restarted since an earlier change (D102) | the run says so before the question and at the end, and counts down as above |
+
+The change is noted in an empty file under `/run` as soon as the look is
+switched in or removed. That folder is emptied by every start of the
+machine, so the note lasts exactly as long as the restart is due.
 
 The exit status is not changed by the restart or its cancelling.
 
