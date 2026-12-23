@@ -1,4 +1,4 @@
-# ulook 1.0.4 — 4. Decisions
+# ulook 1.0.5 — 4. Decisions
 
 Index: [README.md](README.md).
 
@@ -8,7 +8,7 @@ they are kept because the other documents refer to them. How a decision
 is carried out is described in [05-structure.md](05-structure.md) and
 [06-algorithm.md](06-algorithm.md).
 
-All decisions are made (D1 to D94). None is open. D27 was replaced by
+All decisions are made (D1 to D98). None is open. D27 was replaced by
 D76 and D85 by D89; they are no longer listed.
 
 ## 4.1 Decisions
@@ -35,7 +35,8 @@ D76 and D85 by D89; they are no longer listed.
 | D20 | Pinned applications: Ubuntu's list, in Ubuntu's order, without snap applications and without applications that are not installed. No substitutes | 2, 4, 5 |
 | D42 | An extension the script does not know is not taken and is named. A package structure the script cannot verify is not installed: the earlier installation stays, and the script says that a newer script is needed | 2, 4, 6 |
 | D66 | No feature of Ubuntu's UI or UX is hardcoded in the script, and nothing is written to produce or imitate one. Every value is read at run time from Ubuntu's official packages and files (rule 3) | 3 |
-| D71 | The dock's quick lists stay missing on Debian 13: the script installs only the library packages that Ubuntu's extension packages name, and no package name is written into the script for them | 3 |
+| D71 | The dock's quick lists come on every supported Debian release. No package name is written into the script for their library (D95). Replaces the first form of this decision, by which they stayed missing on Debian 13 | 3 |
+| D95 | A library that a taken extension imports, that is not on the machine and that no extension package names is looked up among the packages that Ubuntu counts to its desktop, by the library's name. When Debian has the package, it is installed from Debian like the other libraries, after consent: the code can be read only after the download, so at a first install this is a question of its own; otherwise the extension runs without it | 3 |
 
 ### Exceptions
 
@@ -50,6 +51,7 @@ D76 and D85 by D89; they are no longer listed.
 | D86 | Programs that Debian confines with AppArmor may read the look. Debian's profiles allow themes, icons, fonts and settings only in the standard folders, so a confined program in the Ubuntu session could not read the look's folder and was drawn without a theme (first seen: a browser's bars were transparent). The script writes one small rule file into the additions folder of each of AppArmor's shared rule files for desktop programs (themes, fonts, desktop data, settings); the rules give read access to the look's folder and access to the Ubuntu session's settings database, as Debian's own rules give for Debian's. The permission is general: no program or profile is named, and every profile that uses the shared rules gets it. AppArmor's own tool checks the rules before they are placed; without AppArmor nothing is written. `--uninstall` removes them and has AppArmor read its profiles anew, past its cache. Exception to the statement that nothing is written to `/etc` (11-exceptions 11.4) | 1 |
 | D73 | Debian's logo stands where the look's icons carry Ubuntu's (D8): the dock's applications button and the icons that Yaru names after the distributor. The files are those of Debian's own `desktop-base`; when they are absent, Ubuntu's icons stay. These are the only files of the look that are not Ubuntu's | 3 |
 | D79 | The dark and the high-contrast style of the desktop's own parts come as in Ubuntu. The script takes the variants of the Shell style sheet out of Ubuntu's theme resource, which Debian's Shell cannot load, and places them, unchanged, beside the style sheet, where Debian's Shell finds them (F6, F29; 05-structure 5.5) | 3 |
+| D96 | The Shell's own icons (top bar, quick settings) are Yaru's, as in Ubuntu. The script takes them, unchanged, out of Ubuntu's icon resource, which Debian's Shell cannot load, and the session entry has GLib lay them over GNOME's (F8, F30; 05-structure 5.4, 5.5). Only the Ubuntu session is affected | 3 |
 
 ### Structure: one separate session
 
@@ -109,6 +111,7 @@ D76 and D85 by D89; they are no longer listed.
 |---|---|---|
 | D4 | Debian supplies only what is needed to run the look: the keyring, the list of Ubuntu releases, the libraries Ubuntu's extensions import, the tools of the script, and, on request, the terminal of D65 | goal, 3 |
 | D58 | From Debian the script installs only the packages the look needs, with their dependencies, after asking the user. It does not carry out Debian's general update. If a needed package cannot be found, the script asks and, on "yes", refreshes the package lists and goes on | 1, 5 |
+| D98 | The names of the Debian packages a run is about to install are on the disk before the first of them is installed. When the run is cut off (loss of power, a killed process), the next run finds them: an install or an update takes them over into the look's record, and `--uninstall` shows and removes them. Until then the record is kept, also when that run ends early. Nothing is removed without the question | 1 |
 | D65 | Terminal: when the terminal that the Ubuntu release in use has as its default is not installed, the script says so and asks. On "yes" it installs Debian's own package of that terminal; on "no" it goes on without it. The script installs no other program | 1, 5 |
 | D92 | A "no" to the terminal of D65, given on a terminal, is remembered until the look is uninstalled: the same terminal is not offered again. The user can install it at any time with Debian's package manager, and the next run uses it | 5 |
 | D28 | The list of Ubuntu releases and their dates is read from Debian's package `distro-info-data` | 2 |
@@ -142,6 +145,7 @@ D76 and D85 by D89; they are no longer listed.
 | D88 | Version 1.0.2, of 2026-12-15, changes documents only: the README gives the commands that set the theme and the icon set by hand after the chosen style and accent colour, and Ubuntu's default beside every setting; a watcher that would do the first by itself is refused (11-exceptions 11.7) | – |
 | D90 | Version 1.0.3, of 2026-12-15, brings D89 | – |
 | D93 | Version 1.0.4 brings D91, D92 and D94 and corrects the faults found by the audit of 2026-12-23 | – |
+| D97 | Version 1.0.5 brings D95, D96, D98 and the new form of D71, and corrects the lists of what comes and what does not after a comparison with Ubuntu 25.04 and 26.10 | – |
 | D55 | The repository is public. Its address is <https://github.com/b1ack0p/ulook> and stands in the script's tables. (First decided as an account named after the project; changed at publication) | – |
 | D56 | The project and its command are named `ulook` | – |
 
@@ -174,6 +178,7 @@ Each is decided. If its check fails, the alternative is taken.
 | D49 | C30 | the script shows the link only, and the user downloads the newer script |
 | D62 | C37 | the record is not written, and the user chooses the session on the login screen |
 | D79 | C38 | the variants are not placed; the desktop's menus stay light in the dark style, and the README names it |
+| D96 | C44 | the icons are not placed; the Shell's own icons stay GNOME's, and the README names it |
 
 ## 4.4 Where one rule gave way to another
 

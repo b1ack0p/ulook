@@ -158,22 +158,25 @@ it is about to use is no longer supported.
 
 ## 7. What you get
 
-| Feature                                                                                 | Kind    | From Ubuntu's                                                              |
-|-----------------------------------------------------------------------------------------|---------|----------------------------------------------------------------------------|
-| Yaru theme in GTK 3 applications                                                        | UI      | `yaru-theme-gtk`                                                           |
-| Yaru icons and mouse pointer                                                            | UI      | `yaru-theme-icon`                                                          |
-| Yaru system sounds                                                                      | UI      | `yaru-theme-sound`                                                         |
-| Yaru style of top bar, menus, quick settings and notifications                          | UI      | `yaru-theme-gnome-shell`                                                   |
-| Ubuntu fonts for interface, titles and monospace text, in Ubuntu's sizes                | UI      | `fonts-ubuntu`, `ubuntu-settings`                                          |
-| The generic font names "sans" and "serif" give the same fonts as on Ubuntu              | UI      | the font packages that Ubuntu's desktop names and Debian has not installed |
-| Ubuntu's wallpapers in the list; the release's default wallpaper on the desktop         | UI      | wallpaper packages, `ubuntu-settings`                                      |
-| Dock on the left with trash and drives; tray icons; desktop icons; window tiling        | UI + UX | Ubuntu's four extensions                                                   |
-| Orange accent colour; hot corner off                                                    | UI + UX | `ubuntu-settings`                                                          |
-| Window buttons minimize, maximize, close; middle click on a title bar lowers the window | UX      | `ubuntu-settings`                                                          |
-| Ubuntu's shortcuts for switching applications and windows and for showing the desktop   | UX      | `ubuntu-settings`                                                          |
-| Tap to click, edge tiling, dynamic workspaces                                           | UX      | `ubuntu-settings`                                                          |
-| Power button asks; no sleep on mains power                                              | UX      | `ubuntu-settings`                                                          |
-| Arrangement of desktop icons; small icons in the file manager                           | UX      | `ubuntu-settings`                                                          |
+| Feature                                                                                             | Kind    | From Ubuntu's                                                              |
+|-----------------------------------------------------------------------------------------------------|---------|----------------------------------------------------------------------------|
+| Yaru theme in GTK 3 applications                                                                    | UI      | `yaru-theme-gtk`                                                           |
+| Yaru icons and mouse pointer                                                                        | UI      | `yaru-theme-icon`                                                          |
+| Yaru system sounds                                                                                  | UI      | `yaru-theme-sound`                                                         |
+| Yaru style of top bar, menus, quick settings and notifications                                      | UI      | `yaru-theme-gnome-shell`                                                   |
+| Yaru's own icons in the top bar and the quick settings                                              | UI      | `yaru-theme-gnome-shell`                                                   |
+| Ubuntu fonts for interface, titles and monospace text, in Ubuntu's sizes                            | UI      | `fonts-ubuntu`, `ubuntu-settings`                                          |
+| The generic font names "sans" and "serif" give the same fonts as on Ubuntu                          | UI      | the font packages that Ubuntu's desktop names and Debian has not installed |
+| Ubuntu's wallpapers in the list; the release's default wallpaper on the desktop                     | UI      | wallpaper packages, `ubuntu-settings`                                      |
+| Dock on the left with trash and drives; tray icons; desktop icons; window tiling                    | UI + UX | Ubuntu's four extensions                                                   |
+| Quick lists of the dock (entries that some applications add to the menu of their icon)              | UX      | Ubuntu's dock                                                              |
+| Orange accent colour; hot corner off                                                                | UI + UX | `ubuntu-settings`                                                          |
+| Window buttons minimize, maximize, close; middle click on a title bar lowers the window             | UX      | `ubuntu-settings`                                                          |
+| Ubuntu's shortcuts for switching applications and windows and for showing the desktop               | UX      | `ubuntu-settings`                                                          |
+| Tap to click, edge tiling, dynamic workspaces                                                       | UX      | `ubuntu-settings`                                                          |
+| Power button asks; no sleep on mains power                                                          | UX      | `ubuntu-settings`                                                          |
+| Arrangement of desktop icons; small icons in the file manager                                       | UX      | `ubuntu-settings`                                                          |
+| On the newer release: bug numbers of Debian and Launchpad are links in the terminal's first profile | UX      | Ubuntu's package of the terminal                                           |
 
 The pictures below were taken on the virtual machines of the checks,
 in the Ubuntu session with the look's own settings. The last two of
@@ -210,19 +213,17 @@ differences listed in sections 8, 9, 11 and 12.
 
 ## 8. What you get in part
 
-| Feature                                                          | Kind | What comes                                                                                                                                                                                                                                     | What does not                                                                                                                                                                                                                 |
-|------------------------------------------------------------------|------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Icons drawn by the desktop itself (top bar, quick settings)      | UI   | GNOME's                                                                                                                                                                                                                                        | Yaru's own set: Debian's GNOME Shell does not know the setting that names it                                                                                                                                                  |
-| Dark style                                                       | UI   | the desktop's own parts (menus, calendar, notifications) and GTK 4 applications; the top bar and the dock are dark in both styles                                                                                                              | GTK 3 applications do not switch to Yaru's dark variant; by hand: section 19                                                                                                                                                                       |
-| Changing the accent colour                                       | UI   | the desktop and GTK 4 applications follow the chosen colour                                                                                                                                                                                    | GTK 3 applications, icons (the folders) and the selection rectangle on the desktop stay orange. Ubuntu's brown accent is not offered; by hand: section 19                                                                                          |
-| Shades of the accent colours                                     | UI   | GNOME's shades                                                                                                                                                                                                                                 | Yaru's own shades, which are close to GNOME's. Ubuntu's orange is slightly darker and redder                                                                                                                                  |
-| Keyboard shortcut that opens the terminal (Ctrl+Alt+T)           | UX   | Ubuntu's keys open the terminal                                                                                                                                                                                                                | in Settings the shortcut is listed among the custom shortcuts, where it can be changed or removed. It opens Ubuntu's default terminal when Debian has it installed, otherwise Debian's default terminal                       |
-| Pinned applications in the dock                                  | UX   | those that Debian has installed under the same name, in Ubuntu's order: on a default installation the file manager, the word processor and the help viewer                                                                                     | snap applications, among them the web browser, the mail program and the application store; Ubuntu's installer                                                                                                                 |
-| Quick lists of the dock (right-click menus of some applications) | UX   | on the newer release                                                                                                                                                                                                                           | on Debian 13: Ubuntu 25.04 does not name the library they need, so it is not installed                                                                                                                                        |
-| Applications button of the dock                                  | UI   | Ubuntu's dock and button                                                                                                                                                                                                                       | the button shows Debian's logo in place of Ubuntu's: the system is Debian. The icons that Ubuntu's icon set names after the distributor are Debian's logo as well. These are the only files of the look that are not Ubuntu's |
-| Terminal colours                                                 | UI   | Ubuntu's colours in the terminal's first (default) profile, which is the one a new user gets. On the newer release it is Ubuntu's colour palette; on Debian 13 it is the background and text colour that Ubuntu's theme holds for the terminal | a profile that you add later starts with the terminal's own colours. On Debian 13 the slightly lighter shade of an unfocused window is missing                                                                                |
-| Wallpaper list                                                   | UI   | Ubuntu's wallpapers, with Ubuntu's default wallpaper set                                                                                                                                                                                       | by decision the list also offers Debian's and GNOME's own wallpapers, which a real Ubuntu does not have                                                                                                                       |
-| Fonts for other writing systems                                  | UI   | the Noto fonts that Ubuntu's desktop installs, and Ubuntu's order for Chinese, Japanese and Korean                                                                                                                                             | the order that Ubuntu's language tools set for single languages: for Arabic, for example, an application that asks for the generic name "sans" gets Debian's choice                                                           |
+| Feature                                                | Kind | What comes                                                                                                                                                                                                                                     | What does not                                                                                                                                                                                                                 |
+|--------------------------------------------------------|------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Dark style                                             | UI   | the desktop's own parts (menus, calendar, notifications) and GTK 4 applications; the top bar and the dock are dark in both styles                                                                                                              | GTK 3 applications do not switch to Yaru's dark variant; by hand: section 19                                                                                                                                                  |
+| Changing the accent colour                             | UI   | the desktop and GTK 4 applications follow the chosen colour                                                                                                                                                                                    | GTK 3 applications, icons (the folders) and the selection rectangle on the desktop stay orange. Ubuntu's brown accent is not offered; by hand: section 19                                                                     |
+| Shades of the accent colours                           | UI   | GNOME's shades                                                                                                                                                                                                                                 | Yaru's own shades. The difference can be seen: Ubuntu's orange is darker and redder                                                                                                                                           |
+| Keyboard shortcut that opens the terminal (Ctrl+Alt+T) | UX   | Ubuntu's keys open the terminal                                                                                                                                                                                                                | in Settings the shortcut is listed among the custom shortcuts, where it can be changed or removed. It opens Ubuntu's default terminal when Debian has it installed, otherwise Debian's default terminal                       |
+| Pinned applications in the dock                        | UX   | those that Debian has installed under the same name, in Ubuntu's order: on a default installation the file manager, the word processor and the help viewer                                                                                     | snap applications, among them the web browser, the mail program and the application store; Ubuntu's installer                                                                                                                 |
+| Applications button of the dock                        | UI   | Ubuntu's dock and button                                                                                                                                                                                                                       | the button shows Debian's logo in place of Ubuntu's: the system is Debian. The icons that Ubuntu's icon set names after the distributor are Debian's logo as well. These are the only files of the look that are not Ubuntu's |
+| Terminal colours                                       | UI   | Ubuntu's colours in the terminal's first (default) profile, which is the one a new user gets. On the newer release it is Ubuntu's colour palette; on Debian 13 it is the background and text colour that Ubuntu's theme holds for the terminal | a profile that you add later starts with the terminal's own colours. On Debian 13 the slightly lighter shade of an unfocused window is missing                                                                                |
+| Wallpaper list                                         | UI   | Ubuntu's wallpapers, with Ubuntu's default wallpaper set                                                                                                                                                                                       | by decision the list also offers Debian's and GNOME's own wallpapers, which a real Ubuntu does not have                                                                                                                       |
+| Fonts for other writing systems                        | UI   | the Noto fonts that Ubuntu's desktop installs, and Ubuntu's order for Chinese, Japanese and Korean                                                                                                                                             | the order that Ubuntu's language tools set for single languages: for Arabic, for example, an application that asks for the generic name "sans" gets Debian's choice                                                           |
 
 ## 9. What you do not get
 
@@ -234,6 +235,11 @@ differences listed in sections 8, 9, 11 and 12.
 | Sub-pixel font smoothing in programs that do not follow GNOME's settings            | UI   | Ubuntu switches it on in the system's font configuration, which stays Debian's                                                                                                                       |
 | Sound at the login screen                                                           | UI   | it is played at the login screen by a program package of Ubuntu's desktop; the login screen stays Debian's                                                                                           |
 | Backspace goes back in the file manager                                             | UX   | Ubuntu's file manager                                                                                                                                                                                |
+| Progress of a file copy on the icon in the dock                                     | UX   | Ubuntu's file manager reports it to the dock; Debian's does not                                                                                                                                      |
+| Icon sizes and names on two lines in the application grid (newer release)           | UI   | Ubuntu's GNOME Shell                                                                                                                                                                                 |
+| Shape of the turning circle shown while waiting (newer release)                     | UI   | Ubuntu's GNOME Shell and interface library                                                                                                                                                           |
+| Switch "Lock Screen on Suspend"; choice of what closing the lid does                | UX   | Ubuntu's Settings, GNOME Shell and settings service                                                                                                                                                  |
+| Switch for a sound at start-up; button for the default sound theme                  | UX   | Ubuntu's Settings and GNOME Shell                                                                                                                                                                    |
 | Ubuntu's welcome window, application store and update notices                       | UX   | Ubuntu's own programs and services                                                                                                                                                                   |
 | Ubuntu's logo, boot splash and boot menu                                            | UI   | not taken: the system is Debian                                                                                                                                                                      |
 | 24-hour clock in English (United States)                                            | UI   | not part of the look: Debian's GNOME shows the clock as the system's language asks, and so does Debian's own session                                                                                 |
@@ -266,17 +272,17 @@ Ubuntu 26.10.
 Snap, Flatpak and Canonical's services are never installed and never
 used.
 
-| Left out                                                                        | Reason                                                                                 |
-|---------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|
-| Extensions for snap (`snapd-prompting`, `snapd-search-provider`)                | snap                                                                                   |
-| Extension `myna-shell`                                                          | a Canonical service                                                                    |
-| Extension `web-search-provider`                                                 | it sends searches to a web search service with Ubuntu's partner tag and has no setting |
-| Pinned snap applications, Ubuntu's installer                                    | snap; no such program on Debian                                                        |
-| Key servers, search providers with Canonical's tag, update notifier values      | Canonical's services                                                                   |
-| Screen lock delays and other security and privacy values                        | Debian's values stay                                                                   |
-| Values for the login screen; Ubuntu's login logo                                | the login screen is not touched                                                        |
-| `snapd`, application store, Ubuntu Pro client, error reporting, update notifier | snap and Canonical's services                                                          |
-| Every program and library of Ubuntu                                             | programs are Debian's                                                                  |
+| Left out                                                                                     | Reason                                                                                 |
+|----------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|
+| Extensions for snap (`snapd-prompting`, `snapd-search-provider`)                             | snap                                                                                   |
+| Extension `myna-shell`                                                                       | a Canonical service                                                                    |
+| Extension `web-search-provider`                                                              | it sends searches to a web search service with Ubuntu's partner tag and has no setting |
+| Pinned snap applications, Ubuntu's installer                                                 | snap; no such program on Debian                                                        |
+| Key servers, search providers with Canonical's tag, update notifier values                   | Canonical's services                                                                   |
+| Any value for the screen lock, security or privacy (the files of today's releases hold none) | Debian's values stay                                                                   |
+| Values for the login screen; Ubuntu's login logo                                             | the login screen is not touched                                                        |
+| `snapd`, application store, Ubuntu Pro client, error reporting, update notifier              | snap and Canonical's services                                                          |
+| Every program and library of Ubuntu                                                          | programs are Debian's                                                                  |
 
 ## 12. What stays Debian's
 
@@ -297,10 +303,10 @@ own sources, through Debian's package manager, after you said "yes". The
 script records which of them it installed; `--uninstall` removes those
 again.
 
-| Debian package                                                                                                                                                            | Needed for                         | Installed                                                                 |
-|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------|---------------------------------------------------------------------------|
-| Library packages that Ubuntu's extensions use and Debian lacks (`gir1.2-gnomeautoar-0.1`, `gir1.2-gnomedesktop-3.0`, and on the newer release `gir1.2-dbusmenu-glib-0.4`) | running the extensions             | with your consent at install                                              |
-| The terminal that the Ubuntu release has as its default (GNOME Terminal for 25.04, Ptyxis for 26.10), when it is not installed                                            | the terminal of the Ubuntu session | only when you answer "yes" to a question of its own; Debian's own package |
+| Debian package                                                                                                                                   | Needed for                         | Installed                                                                 |
+|--------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------|---------------------------------------------------------------------------|
+| Library packages that Ubuntu's extensions use and Debian lacks (`gir1.2-gnomeautoar-0.1`, `gir1.2-gnomedesktop-3.0`, `gir1.2-dbusmenu-glib-0.4`) | running the extensions             | with your consent at install                                              |
+| The terminal that the Ubuntu release has as its default (GNOME Terminal for 25.04, Ptyxis for 26.10), when it is not installed                   | the terminal of the Ubuntu session | only when you answer "yes" to a question of its own; Debian's own package |
 
 Two more Debian packages, `ubuntu-keyring` and `distro-info-data`, are
 downloaded into the script's cache and read there. They are not
@@ -345,13 +351,13 @@ command is run with `sudo`.
 
 ## 15. Commands
 
-| Command                  | What it does                                                                                            |
-|--------------------------|---------------------------------------------------------------------------------------------------------|
-| `sudo ulook`             | installs the look; when it is already installed, the same as `--update`                                 |
-| `sudo ulook --update`    | repairs the look and updates it from Ubuntu's archive                                                   |
+| Command                  | What it does                                                                                                 |
+|--------------------------|--------------------------------------------------------------------------------------------------------------|
+| `sudo ulook`             | installs the look; when it is already installed, the same as `--update`                                      |
+| `sudo ulook --update`    | repairs the look and updates it from Ubuntu's archive                                                        |
 | `sudo ulook --reset`     | does what `--update` does, then returns what the look brought to Ubuntu's defaults, for the user who runs it |
-| `sudo ulook --uninstall` | removes everything the script wrote or installed                                                        |
-| `ulook --help`           | shows the usage, the steps, what it found on this system and the short disclaimer; changes nothing      |
+| `sudo ulook --uninstall` | removes everything the script wrote or installed                                                             |
+| `ulook --help`           | shows the usage, the steps, what it found on this system and the short disclaimer; changes nothing           |
 
 The script has no other options.
 
@@ -403,6 +409,7 @@ The script asks only for "yes" or "no". It asks for no data.
 |----------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------|------------------------------------------------------------------------------------------------------------|
 | Install                                                                                                  | note and warning; Ubuntu release, with a notice when its support has ended; packages to download and their size; Debian packages to install | Continue?                       | nothing has changed                                                                                        |
 | Install and `--update`, when the release's default terminal is not installed and was not declined before | the terminal's name; that it is Debian's own package                                                                                        | Install this terminal?          | the run goes on without it and does not ask again; the terminal can be installed later with apt            |
+| On Debian 13, at the first install: after the download                                                   | the Debian package of the library for the dock's quick lists (section 13)                                                                   | Continue?                       | the run ends; nothing has changed                                                                          |
 | `--update`, when there are newer Ubuntu packages or missing Debian packages                              | each package with installed and new version; download size                                                                                  | Apply these updates?            | the installed look stays and is repaired from the cache; when the cache is incomplete, it is left as it is |
 | `--update`, when there is a newer script                                                                 | installed and new version; the link                                                                                                         | Download and install it?        | the installed script stays                                                                                 |
 | Any command, when a needed Debian package cannot be found                                                | the package; that Debian's package lists are refreshed and nothing is upgraded                                                              | Refresh Debian's package lists? | the run ends; nothing has changed                                                                          |
@@ -684,12 +691,12 @@ touchpad, sound) is changed in Settings, as on Debian.
   updates as `--update` does, no file is touched: your own files stay
   as they are. Debian's own settings are not read or written.
 
-|                                      | `--reset`                   | `--uninstall` |
-|--------------------------------------|-----------------------------|---------------|
-| The look                             | stays, repaired and updated | removed       |
-| Settings that came with the look     | cleared                     | deleted       |
-| Other settings of the Ubuntu session | stay                        | deleted       |
-| Debian packages the script installed | stay                        | removed       |
+|--------------------------------------|-----------------------------|---------|
+|--------------------------------------|-----------------------------|---------|
+| The look                             | stays, repaired and updated | removed |
+| Settings that came with the look     | cleared                     | deleted |
+| Other settings of the Ubuntu session | stay                        | deleted |
+| Debian packages the script installed | stay                        | removed |
 
 ## 21. Uninstall
 
@@ -706,24 +713,26 @@ touchpad, sound) is changed in Settings, as on Debian.
 Afterwards the machine is as it was before the installation: Debian's
 session, settings and look are unchanged, because they were never
 touched. Your files and your own installations are never touched.
-Uninstall works without a network connection. For any other user whose
+Uninstall works without a network connection. When Debian's package
+manager is in use or broken, it ends before the question and changes
+nothing (section 28). For any other user whose
 last session was "Ubuntu", the login screen goes back to Debian's
 session by itself.
 
 ## 22. What the script writes
 
-| Path                                                                   | Content                                                                                                                                                   |
-|------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `/usr/local/share/ulook/`                                              | the look: Ubuntu's files, the generated files, the script's records                                                                                       |
-| `/usr/local/share/ulook.new/`, `/usr/local/share/ulook.old/`           | only while the script runs: the look being built, and the earlier look during the switch                                                                  |
-| `/usr/local/share/wayland-sessions/ubuntu.desktop`                     | the session entry of the login screen                                                                                                                     |
-| `/usr/local/lib/systemd/user/gnome-session@ubuntu.target.d/`           | Ubuntu's session drop-in                                                                                                                                  |
-| `/usr/local/sbin/ulook`                                                | a copy of the script                                                                                                                                      |
-| `/var/cache/ulook/`                                                    | the downloaded packages and package lists; while the script runs also the unpacked packages                                                               |
-| `/var/log/ulook.log`                                                   | record of the last run; readable by the administrator only                                                                                                |
-| `/run/lock/ulook.lock`                                                 | keeps a second run from starting; an empty file that stays until uninstall or the next start of the machine                                               |
-| `.config/dconf/ulook` in a user's home folder                          | the settings of the Ubuntu session. It is created by the system's settings service at the first login to the Ubuntu session, beside Debian's own settings |
-| The login screen's record of the last session of the user who installs | set to "Ubuntu" by the first install, through the system's accounts service; put back by uninstall. No file is written by the script for it               |
+| Path                                                                   | Content                                                                                                                                                                                               |
+|------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `/usr/local/share/ulook/`                                              | the look: Ubuntu's files, the generated files, the script's records                                                                                                                                   |
+| `/usr/local/share/ulook.new/`, `/usr/local/share/ulook.old/`           | only while the script runs: the look being built, and the earlier look during the switch. After a run that was cut off, the first one stays with the record of the Debian packages until the next run |
+| `/usr/local/share/wayland-sessions/ubuntu.desktop`                     | the session entry of the login screen                                                                                                                                                                 |
+| `/usr/local/lib/systemd/user/gnome-session@ubuntu.target.d/`           | Ubuntu's session drop-in                                                                                                                                                                              |
+| `/usr/local/sbin/ulook`                                                | a copy of the script                                                                                                                                                                                  |
+| `/var/cache/ulook/`                                                    | the downloaded packages and package lists; while the script runs also the unpacked packages                                                                                                           |
+| `/var/log/ulook.log`                                                   | record of the last run; readable by the administrator only                                                                                                                                            |
+| `/run/lock/ulook.lock`                                                 | keeps a second run from starting; an empty file that stays until uninstall or the next start of the machine                                                                                           |
+| `.config/dconf/ulook` in a user's home folder                          | the settings of the Ubuntu session. It is created by the system's settings service at the first login to the Ubuntu session, beside Debian's own settings                                             |
+| The login screen's record of the last session of the user who installs | set to "Ubuntu" by the first install, through the system's accounts service; put back by uninstall. No file is written by the script for it                                                           |
 
 Nothing is written to `/usr` outside `/usr/local`. In `/etc` the script
 writes only its AppArmor rule files (section 24), and only where
@@ -789,15 +798,16 @@ Nothing is sent to any of them beyond the requests themselves.
 
 ## 26. Limits to know
 
-| Limit                                                                                                                                                                                             | Reason                                                                                              |
-|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
-| Settings are not shared between Debian's session and the Ubuntu session. Keyboard layout, pinned applications and every other personal setting start from Ubuntu's defaults in the Ubuntu session | the two sessions have separate settings, so that Ubuntu's extensions cannot change Debian's session |
-| The home folder is shared by both sessions                                                                                                                                                        | one home folder per user                                                                            |
-| "Ubuntu" is the default session only for the user who installed. Other users choose it once in the session menu, and a user added later starts in Debian's session                                | the script writes the login screen's record of the installing user only                             |
-| `--reset` and `--uninstall` act on the settings of the user who runs them. The Ubuntu session's settings of other users stay in their home folders                                                | the script touches the home folder of the calling user only                                         |
-| After an upgrade of Debian the look can be out of date until `--update` is run, and longer when no official Ubuntu release matches the new GNOME yet                                              | the script does not hook into Debian's package manager                                              |
-| The desktop uses somewhat more memory in the Ubuntu session (measured: about 350 to 440 MB against 285 to 360 MB in Debian's session)                                                             | four extensions run in it                                                                           |
-| GNOME's welcome window appears once at the first login to the Ubuntu session                                                                                                                      | it belongs to Debian's GNOME                                                                        |
+| Limit                                                                                                                                                                                             | Reason                                                                                               |
+|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------|
+| Settings are not shared between Debian's session and the Ubuntu session. Keyboard layout, pinned applications and every other personal setting start from Ubuntu's defaults in the Ubuntu session | the two sessions have separate settings, so that Ubuntu's extensions cannot change Debian's session  |
+| The home folder is shared by both sessions                                                                                                                                                        | one home folder per user                                                                             |
+| "Ubuntu" is the default session only for the user who installed. Other users choose it once in the session menu, and a user added later starts in Debian's session                                | the script writes the login screen's record of the installing user only                              |
+| `--reset` and `--uninstall` act on the settings of the user who runs them. The Ubuntu session's settings of other users stay in their home folders                                                | the script touches the home folder of the calling user only                                          |
+| After an upgrade of Debian the look can be out of date until `--update` is run, and longer when no official Ubuntu release matches the new GNOME yet                                              | the script does not hook into Debian's package manager                                               |
+| The desktop uses somewhat more memory in the Ubuntu session (measured: about 350 to 440 MB against 285 to 360 MB in Debian's session)                                                             | four extensions run in it                                                                            |
+| GNOME's welcome window appears once at the first login to the Ubuntu session                                                                                                                      | it belongs to Debian's GNOME                                                                         |
+| A GTK program started from a terminal in the Ubuntu session writes one line, "Adding GResources overlay", to the terminal                                                                         | this is how Yaru's icons reach the top bar and the quick settings; the line is a notice, not a fault |
 
 ## 27. Known issue on Debian 13: the login screen after a failed start
 
@@ -829,6 +839,10 @@ Nothing is lost: no file, no setting, and nothing of Debian is changed.
   screen. If the login screen no longer answers after a failed start of
   the Ubuntu session, restart the machine first (section 27).
 - To repair the look, run `sudo ulook --update`.
+- If the power failed during an installation, run the same command
+  again. If the script then says that Debian's package manager reports
+  a broken state, repair that first with `sudo dpkg --configure -a` and
+  `sudo apt --fix-broken install`.
 - To remove it, run `sudo ulook --uninstall`.
 - Report problems to this project only, on the project's page. Do not
   include personal data in a report; the log holds none of your

@@ -1,4 +1,4 @@
-# ulook 1.0.4 — 11. Exceptions
+# ulook 1.0.5 — 11. Exceptions
 
 Index: [README.md](README.md). State: Decided (D80).
 
@@ -42,7 +42,7 @@ part.
 | 2 | Logos, boot splash and boot menu are Debian's | the system is Debian | D8 |
 | 3 | Ubuntu's web search extension is left out | rule 2 | D7 |
 | 4 | Extensions and pinned applications for snap and Canonical services are left out | rule 2 | D6, D20 |
-| 5 | Security and privacy values, among them the screen lock delays, are Debian's | everything but the look stays Debian's | D19 |
+| 5 | Any security or privacy value that Ubuntu's files may hold is not taken; those of 25.04 and 26.10 hold none | everything but the look stays Debian's | D19 |
 | 6 | The wallpaper list also offers Debian's and GNOME's wallpapers | the session reads Debian's data folders after the look's | D74 |
 
 ## 11.4 Exceptions to a decision or to a stated limit
@@ -60,6 +60,8 @@ part.
 |---|---|
 | The package of Ubuntu's default terminal holds a program | rule 3.2 forbids taking a program, not reading data from its package: two kinds of data files are unpacked from it, its defaults file and its application entries, and nothing else (D67, D81) |
 | The dark and high-contrast variants of the Shell's style sheet are taken out of a resource file | each is Ubuntu's own file, unchanged, under the name it has inside the resource (D79) |
+| Yaru's icons for the Shell are taken out of a resource file and laid over GNOME's | each is Ubuntu's own file, unchanged, under its own path; no file of Debian's is changed, and only the Ubuntu session names the overlay (D96) |
+| The package of a library is found through the extensions' code | the code and the package lists are Ubuntu's, the package is Debian's own; the script holds neither the library's nor the package's name (D95) |
 | The script's own version number | rule 4.2 does not mean it: the script carries it so that the user can tell which script is in use |
 | Debian packages are installed | they are Debian's own, from Debian's sources, after consent, and are needed to run the look, not part of it (03-parts 3.4) |
 

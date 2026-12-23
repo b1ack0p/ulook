@@ -431,13 +431,21 @@ check "restart: without a terminal nothing is started and the command is named" 
   "$(run 'RESTART_CMD=(echo STARTED); restart' </dev/null | grep -cE 'STARTED|systemctl reboot')" 1
 if command -v script >/dev/null; then
   count() { script -qec "bash -c 'source $SCRIPT; LOG=$T/none/log; RESTART_WAIT=2; RESTART_CMD=(echo STARTED); restart'" /dev/null 2>&1 | tr -d '\r' | grep -cE "$1"; }
+  # As count, with the interrupt signal ignored at the start; the terminal's own setting is shown at the end.
+  deaf() { script -qec "sh -c 'trap \"\" INT; exec bash -c \"source $SCRIPT; LOG=$T/none/log; RESTART_WAIT=2; RESTART_CMD=(echo STARTED); restart; stty -a\"'" /dev/null 2>&1 | tr -d '\r' | grep -cE "$1"; }
   # Each waits for a countdown of its own, so they run side by side.
   (sleep 4 | count '^STARTED$' >"$T/restart.1") &
   ( (sleep 1; echo; sleep 1) | count '^STARTED$' >"$T/restart.2") &
   ( (sleep 1; printf '\003'; sleep 1) | count '^STARTED$' >"$T/restart.3") &
   ( (sleep 1; printf '\003'; sleep 1) | count 'systemctl reboot' >"$T/restart.4") &
   ( (echo; sleep 1; printf '\003'; sleep 1) | count '^STARTED$' >"$T/restart.5") &
+  ( (sleep 1; printf '\003'; sleep 1) | deaf '^STARTED$' >"$T/restart.6") &
+  ( (sleep 1; printf '\003'; sleep 1) | deaf 'intr = \^C' >"$T/restart.7") &
+  ( (sleep 1; printf 'x'; sleep 3) | count '^STARTED$' >"$T/restart.8") &
   wait
+  check "restart: Ctrl-C cancels also when the signal was ignored at the start" "$(<"$T/restart.6")" 0
+  check "restart: the terminal's setting for Ctrl-C is put back" "$(<"$T/restart.7")" 1
+  check "restart: another key neither cancels nor hangs" "$(<"$T/restart.8")" 1
   check "restart: starts when the time is up" "$(<"$T/restart.1")" 1
   check "restart: Enter starts at once" "$(<"$T/restart.2")" 1
   check "restart: Ctrl-C cancels" "$(<"$T/restart.3")" 0
@@ -831,6 +839,19 @@ check "packages: a failure of apt is named as one" \
   "$(run 'GO=(lib) STAY=(); apt-get() { return 1; }; remove_debs || echo 1' | tr '\n' ' ')" \
   "Debian's package manager could not remove these packages; they stay: lib 1 "
 
+mkdir -p "$T/cut/look"
+CUT='LOOK=$T/cut/look STAGE=$T/cut/new OLD=$T/cut/old; : >"$LOOK/$MARKER"; rm -rf "$STAGE"; make_own "$STAGE"; printf "deb=one\n" >"$LOOK/state"; printf "deb=one\ndeb=two\n" >"$STAGE/state"; installed() { :; }'
+check "cut off: what only the interrupted run recorded is found" "$(run "$CUT; find_left; echo \"\${LEFT_DEBS[*]}\"")" two
+check "cut off: a folder that is not the script's is not read" "$(run "$CUT; rm \"\$STAGE/\$MARKER\"; find_left; echo \"[\${LEFT_DEBS[*]}]\"")" "[]"
+check "cut off: the record outlives a run that ends early" \
+  "$(run "$CUT; CACHE=\$T/cut/none; find_left; (cleanup); cat \"\$STAGE/state\"")" deb=two
+check "cut off: once a look has the record, no folder is left" \
+  "$(run "$CUT; CACHE=\$T/cut/none; find_left; echo deb=two >>\"\$LOOK/state\"; (cleanup); [[ -e \$STAGE ]] || echo gone")" gone
+check "cut off: the new look takes the record over, without a package that is gone" \
+  "$(run "$CUT; find_left; LEFT_DEBS+=(three); installed() { [[ \$1 != three ]]; }; VERSIONS=(x) SERIES=s RELEASE=1 ENDED= SHELL_MAJOR=1; write_state; grep ^deb= \"\$STAGE/state\" | tr '\n' ' '")" "deb=one deb=two "
+check "cut off: packages that cannot be removed again stay in the record" \
+  "$(run "$CUT; CACHE=\$T/cut/none NEW_DEBS=(two); sort_debs() { GO=(two) STAY=(); }; apt-get() { return 1; }; (cleanup) >/dev/null; cat \"\$STAGE/state\"")" deb=two
+
 printf 'no_terminal=term\n' >"$T/kept/look/state"
 ASK='LOOK=$T/kept/look DEBS=(); ask() { echo asked; return 1; }'
 check "terminal: a remembered no is not asked again" "$(run "$ASK; WANT_TERMINAL=term; offer_terminal; echo \$NO_TERMINAL")" term
@@ -869,6 +890,53 @@ if command -v dconf >/dev/null; then
     "[s] custom-keybindings=['/s/custom-keybindings/ulook/', '/s/custom-keybindings/custom0/'] $OWN"
   check "shortcuts: a list without any of the user's is cleared" "$(short '@as []')" "$OWN"
 fi
+
+# ---- 1.0.5: libraries the extensions import (D95), the Shell's own icons (D96)
+
+I=$T/imp
+mkdir -p "$I/lib/x/girepository-1.0" "$I/pkg/usr/share/gnome-shell/extensions/ding@rastersoft.com" "$I/pkg/usr/share/gnome-shell/extensions/other@snap" "$I/pkg/DEBIAN"
+: >"$I/lib/x/girepository-1.0/Gio-2.0.typelib"
+printf "import Gio from 'gi://Gio';\nawait import('gi://Sample');\nconst X = imports.gi.Older;\n" >"$I/pkg/usr/share/gnome-shell/extensions/ding@rastersoft.com/a.js"
+printf "import S from 'gi://Snapd';\n" >"$I/pkg/usr/share/gnome-shell/extensions/other@snap/a.js"
+printf 'Package: extpkg\nVersion: 1\nArchitecture: all\nMaintainer: x <x@x>\nDescription: x\n' >"$I/pkg/DEBIAN/control"
+dpkg-deb --root-owner-group -b "$I/pkg" "$I/ext.deb" >/dev/null
+IMP='TYPELIB_ROOT=$T/imp/lib EXT_PKGS=(extpkg); verified() { :; }; deb_file() { echo "$T/imp/ext.deb"; }'
+check "libraries: what a taken extension imports and the machine lacks is found; others are not read" \
+  "$(run "$IMP; missing_imports | tr '\n' ' '")" "Older Sample "
+check "libraries: an extension package that is not in the cache is passed over, not downloaded" \
+  "$(run "$IMP; verified() { return 1; }; papt() { echo fetched; }; missing_imports | wc -l")" 0
+AVAIL='papt() { printf "Package: gir1.2-sample-glib-0.4\nTask: first, ubuntu-desktop\n\nPackage: gir1.2-far-1.0\nTask: ubuntu-desktop-raspi\n\nPackage: gir1.2-snapsample-1\nTask: ubuntu-desktop\n\nPackage: tool\nTask: ubuntu-desktop\n"; }'
+check "libraries: Ubuntu's desktop is recognised by the whole name of its task" \
+  "$(run "$AVAIL; desktop_libs | tr '\n' ' '")" "gir1.2-sample-glib-0.4 gir1.2-snapsample-1 "
+ADD="$AVAIL; installed() { return 1; }; apt-cache() { :; }; DEBS=(one)"
+check "libraries: the package is found by the library's name" \
+  "$(run "$ADD; missing_imports() { printf 'Older\nSample\n'; }; add_imported; echo \"\${DEBS[*]}\"")" "one gir1.2-sample-glib-0.4"
+check "libraries: none for snap (rule 2)" \
+  "$(run "$ADD; missing_imports() { echo Snapsample; }; add_imported; echo \"\${DEBS[*]}\"")" one
+check "libraries: one that Debian does not have is passed over" \
+  "$(run "$ADD; apt-cache() { return 100; }; missing_imports() { echo Sample; }; add_imported; echo \"\${DEBS[*]}\"")" one
+check "libraries: with nothing missing Ubuntu's list is not read" \
+  "$(run "$ADD; desktop_libs() { echo read; }; missing_imports() { :; }; add_imported; echo \"\${DEBS[*]}\"")" one
+
+mkdir -p "$T/look.new/entry"
+LATE='FETCH=(x) DEBS=(one) NEW_DEBS=(one); add_imported() { DEBS+=(two); }; simulate_debs() { NEW_DEBS=(one two); }'
+check "libraries: one found after the download is named and asked for" \
+  "$(run "$LATE; ask() { return 0; }; late_debs | grep -cE '^ *(one|two)\$'; late_debs >/dev/null; echo \"\${DEBS[*]}\"" | tr '\n' ' ')" "1 one two "
+check "libraries: a no ends the run with 3" \
+  "$(run "$LATE; ask() { return 1; }; (late_debs >/dev/null) || echo \$?")" 3
+check "libraries: without a download nothing is asked" \
+  "$(run "$LATE; FETCH=(); late_debs; echo \"\${DEBS[*]}\"")" one
+ICONS='entry_new() { printf "[Desktop Entry]\nExec=env A=1 /usr/bin/x\n" >"$STAGE/entry/sample.desktop"; }; entry_new
+  gresource() { case $1 in list) printf "/org/g/icons/scalable/a/one.svg\n/org/g/icons/scalable/b/two.svg\n" ;; extract) printf "%s" "${3##*/}" ;; esac; }
+  SESSION=sample MODE=sample'
+check "icons: the pictures of the unreachable resource are placed under their own paths" \
+  "$(run "$ICONS; make_shell_icons; cd \$STAGE/\$OVERLAY_DIR && find . -type f | sort | tr '\n' ' '; cat org/g/icons/scalable/b/two.svg")" \
+  "./org/g/icons/scalable/a/one.svg ./org/g/icons/scalable/b/two.svg two.svg"
+check "icons: the session entry names their common folder, read from the resource" \
+  "$(run "$ICONS; make_shell_icons; grep -c \"^Exec=env G_RESOURCE_OVERLAYS=/org/g/icons/scalable=\$LOOK/resources/org/g/icons/scalable A=1 /usr/bin/x\$\" \$STAGE/entry/sample.desktop")" 1
+check "icons: a resource of style sheets is left alone" \
+  "$(run "$ICONS; gresource() { echo /org/gnome/shell/theme/x.css; }; make_shell_icons; grep -c OVERLAYS \$STAGE/entry/sample.desktop")" 0
+rm -rf "$T/look.new/resources" "$T/look.new/entry/sample.desktop"
 
 # A look with its paths, removed by a stand-in for the administrator.
 W=$T/gone

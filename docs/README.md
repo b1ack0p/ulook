@@ -1,14 +1,14 @@
-# ulook 1.0.4 — Design documents
+# ulook 1.0.5 — Design documents
 
 ## State
 
 | Item | State |
 |---|---|
-| Decisions | all made: D1 to D94 |
+| Decisions | all made: D1 to D98 |
 | Script | `ulook`, in the project's folder |
-| Tests | level 1: `tests/run.sh`, 205 passed. Level 2: passed on clean Debian 13, the next release and sid. Level 3: passed on one real machine |
+| Tests | level 1: `tests/run.sh`, 227 passed. Level 2: passed on clean Debian 13, the next release and sid. Level 3: passed on one real machine |
 | README | written, with `screenshots/` |
-| Published | <https://github.com/b1ack0p/ulook>, version 1.0.4 |
+| Published | <https://github.com/b1ack0p/ulook>, version 1.0.5 |
 | Open | C18 (next Ubuntu release), the rest of level 3 (07-verification 7.6) |
 
 ## Purpose
@@ -34,7 +34,7 @@ without changing Debian.
 
 There is no document 9: it was the guide for the first manual checks.
 That guide and the record of every run of the checks, with the
-findings numbered 1 to 118, are working files of the project and are
+findings numbered 1 to 121, are working files of the project and are
 not published.
 
 ## Where a thing is stated

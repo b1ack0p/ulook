@@ -1,4 +1,4 @@
-# ulook 1.0.4 — 5. Structure
+# ulook 1.0.5 — 5. Structure
 
 Index: [README.md](README.md). The structure is decided (D21, D30, D32, D76).
 The checks named in the tables have passed
@@ -37,13 +37,14 @@ login screen
 | `…/fontconfig/fonts.conf` | font configuration of the session (D76) | generated |
 | `…/fontconfig/conf.d/` | the configuration files that Ubuntu's font packages switch on | Ubuntu's files, paths fitted |
 | `…/dconf/profile` | settings profile of the session | generated |
+| `…/resources/` | the Shell's own icons from Ubuntu's icon resource (D96) | Ubuntu's files |
 | `…/dconf/own` | a second profile that names the session's settings database alone, without the defaults; used by `--reset` and `--uninstall` to read and clear the user's own values | generated |
 | `…/dconf/defaults.d/`, `…/dconf/defaults` | Ubuntu's default values as text, and their compiled form | generated |
 | `…/apparmor/` | the AppArmor rule files as built and checked (D86); empty without AppArmor | generated |
 | `…/state` | release in use, Shell major version, date; for each Ubuntu package its name, version, file, size and checksum; the Debian packages the script itself installed, dependencies included; the user whose default session the install set and what that user's record held before (D62); the terminal that was declined (D92); carried over when the folder is rebuilt (D59) | generated |
 | `…/manifest` | every path written outside the look's folder; a path is entered before it is written (D57) | generated |
 | marker file | written first into every folder the script creates (look's folder, staging folder, cache); tells the script's own folders from foreign ones (D57) | generated |
-| `/usr/local/share/ulook.new/` | staging folder: the look is built and verified here, then renamed to the look's folder; absent between runs | folder |
+| `/usr/local/share/ulook.new/` | staging folder: the look is built and verified here, then renamed to the look's folder; absent between runs, except after a run that was cut off, or that could not remove Debian packages again: then it holds their record (D98) | folder |
 | `/usr/local/share/ulook.old/` | the earlier look's folder during the switch of a rebuild; removed in the same run | folder |
 | `/usr/local/share/wayland-sessions/<name>.desktop` | session entry; written last, removed first | generated (D21) |
 | `/usr/local/lib/systemd/user/gnome-session@<name>.target.d/` | Ubuntu's session drop-in | Ubuntu's file |
@@ -74,6 +75,7 @@ runs the command. Debian's own settings database is never read or written.
 | Session drop-in | the user's service manager reads `/usr/local/lib/systemd/user` | C4 |
 | Shell mode | Debian's Shell loads modes from every data folder (F8) | C5 |
 | Shell style | Debian's Shell looks for the mode's stylesheet in every data folder (F7) | C5 |
+| Icons of the Shell itself | GLib's overlay of resources, named in the session entry (D96) | C44 |
 | Extensions | data folders | C7 |
 | Settings lists of the extensions | data folders, compiled in place | C7, C8 |
 | GTK theme, icons, pointer, sounds | data folders | C11 |
@@ -92,6 +94,17 @@ command line unchanged (including any variable Ubuntu sets there).
 | `XDG_DATA_DIRS` | the look's `share/` folder, then the standard list (`/usr/local/share`, `/usr/share`), written out in full: a session entry cannot read a variable | Ubuntu's files are found first. Debian's login scripts put `/usr/share/gnome` in front of this list in every session (07-verification 7.7, finding 1); it holds nothing of the look. Folders that the login scripts add for application stores the user installed: C2 |
 | `DCONF_PROFILE` | absolute path of the look's settings profile | the session uses its own settings database, and Ubuntu's values are its defaults (D68) |
 | `FONTCONFIG_FILE` | absolute path of the look's font configuration | the session's programs read Debian's font configuration and, after it, the look's fonts and Ubuntu's font configuration files; no other session sees them (D76) |
+
+A fourth variable, `G_RESOURCE_OVERLAYS`, stands before these when
+Ubuntu's icon resource was unpacked (5.5). Its value is the folder that
+the resource's entries have in common, as named inside the resource,
+and the look's folder that holds them. GLib then reads the look's file
+in place of the entry with the same name (D96, F30). The variable
+stands in the session entry and not in a drop-in of the Shell's
+service, because on Debian 13 both sessions run the same service. GLib
+reports the overlay once in every program that reads such a resource;
+this one line goes to the journal, or to the terminal the program was
+started from.
 
 The name shown on the login screen, the desktop names and every other
 line stay Ubuntu's.
@@ -117,6 +130,11 @@ written as files into that folder, unchanged. A file that is already
 there stays. Debian's Shell then finds the dark and the high-contrast
 variant by itself, and changes between them while the session runs
 (F29).
+
+A resource file of the mode that Debian's Shell cannot reach and that
+holds no style sheet is the icon resource. Its entries are written as
+files, unchanged and under the paths they have inside the resource,
+into `resources/` in the look's folder (D96).
 
 ## 5.6 Default values
 

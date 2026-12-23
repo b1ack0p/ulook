@@ -1,4 +1,4 @@
-# ulook 1.0.4 — 6. Algorithm
+# ulook 1.0.5 — 6. Algorithm
 
 Index: [README.md](README.md). State: decided; the checks of
 [07-verification.md](07-verification.md) have passed. This document describes what
@@ -29,7 +29,7 @@ defined once.
 | Section | Content |
 |---|---|
 | 1. Header | purpose, licence, usage |
-| 2. Tables | the only names held by the script: paths, Ubuntu package names and the patterns that find package names in Ubuntu's dependency lists, known extension names, blocked names, archive addresses, the address of the project's repository, space limits, the names of the files, settings lists, keys, icons and the style rule to read (D72, D73, D75), and the number of the oldest supported Debian release (D69) |
+| 2. Tables | the only names held by the script: paths, Ubuntu package names and the patterns that find package names in Ubuntu's dependency lists, known extension names, blocked names, the name under which Ubuntu's package lists mark its desktop (D95), archive addresses, the address of the project's repository, space limits, the names of the files, settings lists, keys, icons and the style rule to read (D72, D73, D75), and the number of the oldest supported Debian release (D69) |
 | 3. Messages | every text shown to the user, in one place |
 | 4. Helpers | logging, the form of the output (headings, lines of label and status), what was found on this system, errors, cleanup on exit, simulated apt, the consent question |
 | 5. Checks | preconditions |
@@ -48,13 +48,15 @@ defined once.
 Checked first. A failed check ends the run before any change. Which
 checks apply depends on the command: uninstall must work on any
 machine on which the look was once installed, whatever has become of
-that machine since.
+that machine since. Its one condition besides the first two is a
+working package manager, when Debian packages are to be removed:
+without it their record would be lost with the look (D98).
 
 | Check | Install, `--update`, `--reset` | `--uninstall` | On failure |
 |---|---|---|---|
 | Run with administrator rights | yes | yes | stop |
 | No other run of the script is going (D60) | yes | yes | stop |
-| Debian's package manager is not busy and reports no broken state. When another program holds it, the script waits up to a minute for it | yes | only when packages are to be removed; otherwise they stay and are named | stop |
+| Debian's package manager is not busy and reports no broken state. When another program holds it, the script waits up to a minute for it | yes | only when the record names packages of Debian (D98) | stop |
 | The system is Debian itself, not a system derived from it (D38) | yes | no | stop |
 | GNOME Shell is installed and is Debian's own package (D22) | yes | no | stop |
 | The Debian release is not older than the oldest supported one (D12, D69). A release without a number (the next release, sid) counts as newer | yes | no | stop, naming the oldest supported release |
@@ -76,7 +78,7 @@ Read from Debian's package lists (07-verification, F17).
 | `apt-get`, `dpkg-deb` | download and verification; unpacking. apt verifies signatures with the verifier it depends on, which the script neither names nor calls | present |
 | `dconf` | compiling the defaults | present |
 | `glib-compile-schemas`, `gsettings` | compiling and reading settings lists | present |
-| `gresource` | reading Ubuntu's theme resources: the Shell style sheet's variants (D79), the terminal's colours (D75) | present, in the package of `gsettings` |
+| `gresource` | reading Ubuntu's theme resources: the Shell style sheet's variants (D79), the Shell's icons (D96), the terminal's colours (D75) | present, in the package of `gsettings` |
 | `gdbus` | reading and writing the installing user's record of the last session, through the accounts service (D62) | present, in the package of `gsettings` |
 | `jq` | reading and writing the Shell mode | present |
 | `diff`, `cmp` | comparing the newly built look with the installed one (D84) | present, essential |
@@ -101,14 +103,14 @@ the staging folder has changed.
 |---|---|---|
 | 1 | Preconditions | 6.2. On a first install the disclaimer is shown before them, as a short note and warning (D45) |
 | 2 | Keyring and release list | download the two Debian packages of 6.3 from Debian's own sources into the cache and unpack them there; nothing is installed. When they cannot be downloaded, an installed look goes on with the copies of the last run; without a look the script asks to refresh Debian's lists (D48, D58) |
-| 3 | Choose the release and plan | 6.6, with the private apt of 6.7; work out which packages will be downloaded, their size, which library packages Debian lacks, and whether the release's default terminal is installed (D65); simulate their installation and end the run if it would remove, replace or upgrade anything (D58). Up to here only the cache has been written |
+| 3 | Choose the release and plan | 6.6, with the private apt of 6.7; work out which packages will be downloaded, their size, which library packages Debian lacks (for D95 the code of the extension packages that are already in the cache is read), and whether the release's default terminal is installed (D65); simulate their installation and end the run if it would remove, replace or upgrade anything (D58). Up to here only the cache has been written |
 | 4 | Consent | what will be downloaded from Ubuntu (release, packages, size) and which packages will be installed from Debian; on a first install, that the Ubuntu session becomes the default session of the installing user (D62); that the machine restarts at the end when the look changes (D91); then the question "Continue? [y/N]" (6.14). On "no" the run ends and nothing has changed |
-| 5 | Fetch | download the packages of the table and, for the extensions, the packages reached through Ubuntu's own dependency list |
+| 5 | Fetch | download the packages of the table and, for the extensions, the packages reached through Ubuntu's own dependency list. When the code of an extension package just downloaded names a library that was not in the plan (D95), its Debian package is simulated, shown and asked for; on "no" the run ends and nothing has changed |
 | 6 | Unpack | each package into its own folder in the cache, files only; install scripts are not extracted |
 | 7 | Build | copy into a staging folder only the kinds of files of 05-structure 5.2; of the extension folders only the known names, and of the settings lists of the extension packages only those that a placed extension names. Refuse any compiled program or library file (rule 3.2); scripts inside the extension folders are part of the extensions |
-| 8 | Generate | session entry, font configuration, Shell mode, variants of the Shell style sheet (D79), wallpaper lists, default values, settings profile; compile settings lists and defaults (05-structure 5.4 to 5.6) |
+| 8 | Generate | session entry, font configuration, Shell mode, variants of the Shell style sheet (D79), the Shell's own icons (D96), wallpaper lists, default values, settings profile; compile settings lists and defaults (05-structure 5.4 to 5.6) |
 | 9 | Verify | 6.8 |
-| 10 | Packages from Debian | install the library packages named in step 4 and, where the user said "yes", the terminal (D65), as simulated in step 3; write every newly installed package, dependencies included, to the record at once. If a later step fails, these packages are removed again as in 6.5.4 |
+| 10 | Packages from Debian | install the library packages named in step 4 and, where the user said "yes", the terminal (D65), as simulated in step 3; write every newly installed package, dependencies included, to the record in the staging folder and to the disk, before the first is installed (D98). If a later step fails, these packages are removed again as in 6.5.4; any that cannot be removed stay in the record |
 | 11 | Activate | rename the staging folder to the look's folder; enter each outside path in the manifest and then write it: the drop-in, the script copy, the AppArmor rule files; the session entry last. The unpacked packages and the package files no longer used are then removed from the cache. On a first install the installing user's record of the last session is then set to the Ubuntu session, and what it held is written to the state file (6.5.6) |
 | 12 | Summary | version of the script; release chosen, with the release notice when its support has ended (08-notices 8.3); parts placed; parts left out, each with its reason; Debian packages installed; pointer to the list of what is not delivered; that the look is used by choosing Ubuntu on the login screen and, when the install set it, for which user it is the default session; when nothing changed, that no restart is needed |
 | 13 | Restart | when the run changed the system: 6.5.5 |
@@ -207,7 +209,7 @@ user's settings.
 | 1 | Session entry | first, so that no session is offered while the rest is removed |
 | 2 | Every path of the manifest | AppArmor rule files, drop-in, script copy |
 | 3 | The look's folder, cache and log | with Ubuntu's wallpapers, themes, fonts and extensions in them |
-| 4 | Debian packages the script installed | from the script's record; simulated first. A package that was present before the install, or whose removal would remove a package the script did not install, stays and is named; the others go |
+| 4 | Debian packages the script installed | from the script's record; simulated first. When Debian's package manager is in use or broken, `--uninstall` ends before the question and nothing has changed, so that the record is not lost. A package that was present before the install, or whose removal would remove a package the script did not install, stays and is named; the others go |
 | 5 | Settings of the Ubuntu session | for the user who runs the command: the session's settings database is emptied through the settings service, when it runs, and deleted: the service holds the values in memory and would write them back with the next change. Debian's settings were never changed (D61, D68) |
 | 6 | Default session of the installing user | when that user's record still names the Ubuntu session, what it held before the install is put back; an empty record starts Debian's session (6.5.6) |
 
@@ -232,7 +234,7 @@ The script says so before the question (D91).
 |---|---|
 | Something changed | the script says that the changes take effect after a restart and counts down 60 seconds on the terminal |
 | Enter during the countdown | the machine restarts at once |
-| Ctrl-C during the countdown | no restart; the script names the command that restarts |
+| Ctrl-C during the countdown | no restart; the script names the command that restarts. It is read as a key, not as a signal, so that it also works when the script was started with that signal ignored; the terminal's own setting is put back afterwards |
 | The time is up | the machine restarts |
 | Keys typed before the countdown | do not count as the answer |
 | No terminal, or the terminal goes away | no restart; the script names the command |
@@ -305,8 +307,8 @@ sources, keys, lists, state and cache, all below `/var/cache/ulook/`.
 
 | Case | Behaviour |
 |---|---|
-| Any step before activation fails | staging folder removed; an earlier installation stays as it was |
-| A staging folder of an interrupted run is found | it carries the script's marker file, so it is the script's own and is removed (D57) |
+| Any step before activation fails | staging folder removed, except for the record of packages that could not be removed again (D98); an earlier installation stays as it was |
+| A staging folder of an interrupted run is found | it carries the script's marker file, so it is the script's own and is removed (D57). The Debian packages it records and no look does are read first and kept (D98): the new look's record takes them over, `--uninstall` removes them |
 | Activation is interrupted | the session entry is written last, so no entry points at a half-written folder; the next run completes or removes the rest from the manifest |
 | A run is interrupted between the two renames of the switch | the earlier look lies in the `.old` folder and no look's folder exists; the next run puts it back first. The marker file is the last thing removed from a folder, so a half-removed folder is still known as the script's own (07-verification 7.7, fault 16) |
 | The script is run again | the same operation as `--update`, including the repair (6.5.1) |
@@ -378,6 +380,7 @@ Fixed by D45 to D47, D58 and D65.
 |---|---|---|---|
 | Install | disclaimer; Ubuntu release in use, with the release notice where its support has ended; packages to download and their size; Debian packages to install; where the look, the download cache and the record of the run are written; on a first install, the user for whom the Ubuntu session becomes the default session (D62) | Continue? | nothing has changed |
 | Install and `--update`, when the release's default terminal is not installed and was not declined before (D65, D92) | the terminal's name; that it is Debian's own package; that a "no" is remembered | Install this terminal? | the run goes on without it |
+| Install and `--update`, when the code of the extensions just downloaded uses a library that no extension package names and the machine lacks (D95) | the Debian packages to install | Continue? | the run ends; nothing has changed |
 | `--update`, newer Ubuntu packages or missing Debian packages | each package with installed and new version; download size; Debian packages to install | Apply these updates? | the installed look stays; the repair from the cache is still done. When the cache lacks one of the installed packages, the look is left as it is, the script says so and the run ends |
 | `--update`, newer script | installed and new version; link to the project's repository | Download and install it? | the installed script stays |
 | Any command, when a needed Debian package cannot be found (D58) | the package; that the lists are refreshed from Debian's own sources and that nothing is upgraded | Refresh Debian's package lists? | the run ends; nothing has changed |

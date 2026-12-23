@@ -1,4 +1,4 @@
-# ulook 1.0.4 — 3. Parts
+# ulook 1.0.5 — 3. Parts
 
 Index: [README.md](README.md).
 
@@ -69,7 +69,7 @@ Extension folders taken, by known name:
 | `web-search-provider@ubuntu.com` | `gnome-shell-ubuntu-extensions` (26.10) | on Debian it sends every search to Google with Ubuntu's partner tag, and it has no setting (D7) |
 | Pinned snap applications, Ubuntu's installer, applications Debian does not have | `ubuntu-settings` | snap; no such program. Nothing is put in their place (D20) |
 | Key servers, search providers carrying Canonical's tag, update notifier values | `ubuntu-settings` | rule 2 |
-| Screen lock delays and other security and privacy values | `ubuntu-settings` | Debian's values stay (D19) |
+| Any value for the screen lock, security or privacy | `ubuntu-settings` | Debian's values stay (D19). The files of 25.04 and 26.10 hold none today; the rule guards against a later one |
 | Sections for the login screen; Ubuntu's login logo | `ubuntu-settings` | login screen is not touched (D26); logo: Debian's (D8) |
 | Sections for other desktops | `ubuntu-settings` | not the Ubuntu session |
 | A key that exists only in Ubuntu's patched Shell (`start-in-overview`) | `ubuntu-settings` | Debian's Shell has no such key; the dock's own setting does the same job |
@@ -98,7 +98,7 @@ sources, verified by apt (rule 1).
 |---|---|---|---|
 | `ubuntu-keyring` | verifying the signature of Ubuntu's package lists | downloaded and read from the cache; not installed (D48) | Decided |
 | `distro-info-data` | the list of Ubuntu releases with their release and end-of-support dates (D28) | downloaded and read from the cache; not installed (D48) | Decided |
-| Library packages that Ubuntu's extensions import (`gir1.2-*`), read from the `Depends` and `Recommends` fields of Ubuntu's extension packages, except those of rule 2. A default Debian GNOME lacks three: `gir1.2-gnomeautoar-0.1`, `gir1.2-gnomedesktop-3.0`, `gir1.2-dbusmenu-glib-0.4` (F18) | running the extensions | installed, after a simulated run and after consent (D45) | Decided |
+| Library packages that Ubuntu's extensions import (`gir1.2-*`), read from the `Depends` and `Recommends` fields of Ubuntu's extension packages and, for a library that none of them names, from the extensions' code (D95), except those of rule 2. A default Debian GNOME lacks three: `gir1.2-gnomeautoar-0.1`, `gir1.2-gnomedesktop-3.0`, `gir1.2-dbusmenu-glib-0.4` (F18) | running the extensions | installed, after a simulated run and after consent (D45) | Decided |
 | The terminal that the Ubuntu release in use has as its default, when it is not installed (D65) | the terminal of the Ubuntu session | installed from Debian's own package, only when the user answers "yes" | Decided |
 
 These are the only packages the script installs. It records which of
@@ -125,14 +125,17 @@ technical reason behind some rows:
 
 | Feature | Reason, with the fact behind it |
 |---|---|
-| Icons drawn by the Shell itself stay GNOME's | Debian's Shell does not know the mode's key for an icon resource (F8) and does not take the pictures as files from the look's icon folder either (record, finding 53) |
+| Yaru's icons in the Shell's own parts come | Debian's Shell does not know the mode's key for an icon resource (F8), but GLib lays files over the entries of a resource when the session names their folder (D96, F30) |
 | Dark and high-contrast style of the Shell come | the variants are placed beside the style sheet (D79, F29) |
 | GTK 3 applications and icons do not follow the dark style or a changed accent colour; no brown accent; GNOME's shades | Ubuntu's patched Shell and `libadwaita` switch them and hold Yaru's shades (F28) |
 | Terminal colours, newer release: first profile only | the palette is the terminal's own; Ubuntu makes it the default in its package (F26, D72) |
 | Terminal colours, older release: no shade for an unfocused window | the theme reaches the terminal only through names that Ubuntu adds to its terminal program (F27, D75) |
 | Terminal shortcut is listed among the custom shortcuts | Debian's settings daemon has no key for it (D81) |
 | Pinned applications: three on a default installation | F19, D20 |
-| Quick lists of the dock are missing on Debian 13 | no package of that Ubuntu release names their library (D71) |
+| Quick lists of the dock come on Debian 13 | no extension package of that Ubuntu release names their library, although Ubuntu's desktop has it; the script finds it through the dock's code (D71, D95, F31) |
 | Sound at the login screen | played by a program package, `gnome-session-canberra`, at the login screen, which is not touched (D26); Ubuntu ships the sound after login switched off |
 | Font smoothing defaults and the font order for single languages | set by links and files in `/etc` of packages that are not taken; the session reads Debian's font configuration first (D76; record, findings 57, 59, 60) |
 | Login screen, Ubuntu's pages in Settings, backspace in the file manager, fractional scaling switch | live in Ubuntu's own programs |
+| Progress of a file copy on the dock's icon | Ubuntu's file manager sends it to the dock; the dock itself shows the progress of any application that sends it |
+| Application grid, turning circle, lock and lid settings, sound switches | changes of Ubuntu to the source of `gnome-shell`, `libadwaita`, `gnome-settings-daemon` and `gnome-control-center` |
+| Links on bug numbers in the terminal, newer release | defaults of Ubuntu's terminal package, as the palette (F26, D72) |

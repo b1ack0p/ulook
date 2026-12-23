@@ -28,7 +28,7 @@ set -Eeuo pipefail
 
 # ---------------------------------------------------------------- 2. Tables
 
-VERSION=1.0.4
+VERSION=1.0.5
 NAME=ulook
 
 LOOK=/usr/local/share/$NAME
@@ -70,6 +70,7 @@ ARCH=amd64
 SPACE_LOOK_MB=550
 SPACE_CACHE_MB=900
 RESTART_WAIT=60
+CTRL_C=$'\x03'
 LOCK_WAIT=60
 APT_WAIT=(-o "DPkg::Lock::Timeout=$LOCK_WAIT")
 RESTART_CMD=(systemctl reboot)
@@ -105,6 +106,9 @@ PKG_DATA=(yaru-theme-gtk yaru-theme-icon yaru-theme-sound yaru-theme-gnome-shell
 EXT_PKG_PATTERN='^gnome-shell-(extension-.*|ubuntu-extensions)$'
 LIB_PKG_PATTERN='^gir1\.2-'
 FONT_PKG_PATTERN='^fonts-'
+DESKTOP_TASK=ubuntu-desktop
+TYPELIB_ROOT=/usr/lib
+IMPORT_PATTERN='(gi://|imports\.gi\.)[A-Z][A-Za-z0-9]*'
 BLOCKED_PKG_PATTERN='snap'
 TERMINAL_PROVIDES=x-terminal-emulator
 EXTENSIONS=(ubuntu-dock@ubuntu.com ubuntu-appindicators@ubuntu.com
@@ -141,6 +145,8 @@ PROFILE_DEFAULT_KEY=default-profile-uuid
 PROFILE_SUBPATH=Profiles
 RESOURCE_SUFFIX=.gresource
 SHELL_RESOURCE_PREFIX=/org/gnome/shell/theme/
+OVERLAY_DIR=resources
+OVERLAY_VAR=G_RESOURCE_OVERLAYS
 THEME_KEY=gtk-theme
 THEME_SHEET=gtk-3.0/gtk.css
 TERM_RULE='terminal-window .terminal-screen'
@@ -308,6 +314,7 @@ MSG_Q_REFRESH="Refresh Debian's package lists?"
 MSG_PLAN_ENDED="Note: Ubuntu's support for this release ended on %s."
 MSG_PLAN_FETCH="From Ubuntu's archive, to download (%s MB):"
 MSG_PLAN_DEB="From Debian's own sources, to install:"
+MSG_PLAN_LATE="Ubuntu's extensions also use a library that this system lacks. From Debian's own sources, to install as well:"
 MSG_PLAN_WHERE="The look is written below /usr/local, the download cache to $CACHE and the record of the run to $LOG. Debian's own session stays as it is."
 MSG_PLAN_DEFAULT="The Ubuntu session becomes the default session of user %s on the login screen. The sessions of other users stay as they are."
 MSG_PLAN_NOTHING="Nothing to download or install. The look is rebuilt from the verified cache
@@ -369,6 +376,8 @@ MSG_RESTART_FAILED="The restart could not be started: run '%s'."
 
 LEFT=()
 NEW_DEBS=()
+LEFT_DEBS=()
+TTY_WAS=""
 declare -A CAND=()
 OFFLINE=0
 KEPT=0
@@ -638,21 +647,30 @@ remove_debs() {
 
 # Restarts the machine after a countdown: Enter restarts at once, Ctrl-C cancels; without a terminal it only names the command.
 restart() {
-  local n key status=142 cancelled=0
+  local end left=$RESTART_WAIT key="" status=142 cancelled=0
   log "restart offered"
   if [[ ! -t 0 ]]; then
     say "$MSG_RESTART_NO_TTY" "$RESTART_HINT"
     return 0
   fi
   say "$MSG_RESTART" "$RESTART_WAIT"
-  while read -r -s -t 0.05 key; do :; done
+  # Ctrl-C is read as a key: as a signal it never arrives when the script was started with that signal ignored.
+  TTY_WAS=$(stty -g)
+  stty intr undef
   trap 'cancelled=1' INT
-  for ((n = RESTART_WAIT; n > 0 && cancelled == 0 && status > 128; n--)); do
-    printf '\r%3d ' "$n"
+  while read -r -s -n 1 -t 0.05 key; do [[ $key != "$CTRL_C" ]] || cancelled=1; done
+  end=$((SECONDS + RESTART_WAIT)) key=""
+  while ((left > 0 && cancelled == 0)); do
+    printf '\r%3d ' "$left"
     status=0
-    read -r -s -t 1 key || status=$?
+    read -r -s -n 1 -t 1 key || status=$?
+    [[ $key != "$CTRL_C" ]] || cancelled=1
+    ((status > 128)) || [[ $status == 0 && -n $key ]] || break
+    left=$((end - SECONDS))
   done
   trap '' INT
+  stty "$TTY_WAS"
+  TTY_WAS=""
   printf '\r    \r'
   if ((cancelled || (status > 0 && status <= 128))); then
     say "$MSG_RESTART_CANCELLED" "$RESTART_HINT"
@@ -667,14 +685,16 @@ cleanup() {
   local status=$?
   set +e
   trap '' INT TERM HUP
+  [[ -z $TTY_WAS ]] || stty "$TTY_WAS"
   ((status == 0)) || [[ -z $CURRENT ]] || did "$ST_FAILED"
   if [[ -f $STAGE/state ]] && ((${#NEW_DEBS[@]})); then
     sort_debs "${NEW_DEBS[@]}"
     ((${#STAY[@]} == 0)) || say "$MSG_UNINSTALL_KEPT" "${STAY[*]}"
-    remove_debs
+    remove_debs || LEFT_DEBS+=("${GO[@]}")
   fi
   remove_own "$STAGE"
   recover
+  keep_left
   ! is_own "$CACHE" || rm -rf "$CACHE/unpack"
   exit "$status"
 }
@@ -687,6 +707,8 @@ begin() {
   flock -n 9 || die "$MSG_BUSY"
   install -m 600 /dev/null "$LOG"
   log "$NAME $VERSION ${1:-install}"
+  recover
+  find_left
   trap 'log "stopped at line $LINENO"' ERR
   trap cleanup EXIT
   # Without these, the cleanup would see the status 0 when a signal ends the run.
@@ -748,6 +770,26 @@ check_space() {
 # Puts the look back when a run was interrupted between the two moves of the switch.
 recover() { [[ -e $LOOK ]] || ! is_own "$OLD" || mv "$OLD" "$LOOK"; }
 
+# Reads the Debian packages that a run cut off before the switch had installed; no look has them in its record.
+find_left() {
+  is_own "$STAGE" && [[ -f $STAGE/state ]] || return 0
+  mapfile -t LEFT_DEBS < <(sed -n 's/^deb=//p' "$STAGE/state" | grep -vxF -f <(state_get deb))
+}
+
+# Keeps the record of these packages in the staging folder until a look has taken it over or they are removed.
+keep_left() {
+  local deb keep=()
+  for deb in "${LEFT_DEBS[@]}"; do
+    grep -qxF "deb=$deb" "$LOOK/state" 2>/dev/null || keep+=("deb=$deb")
+  done
+  ((${#keep[@]})) || return 0
+  make_own "$STAGE"
+  printf '%s\n' "${keep[@]}" >"$STAGE/state"
+}
+
+# True when Debian's package manager is free and in order.
+dpkg_ok() { [[ -z $(dpkg --audit 2>&1) ]] && quiet apt-get "${APT_WAIT[@]}" check; }
+
 # Preconditions of install, update and reset.
 check_system() {
   local tool
@@ -761,8 +803,7 @@ check_system() {
   [[ $(dpkg --print-architecture) == "$ARCH" ]] || die "$MSG_BAD_ARCH" "$ARCH"
   did "$ST_OK"
   doing "$MSG_C_DPKG"
-  [[ -z $(dpkg --audit 2>&1) ]] || die "$MSG_DPKG_BROKEN"
-  quiet apt-get "${APT_WAIT[@]}" check || die "$MSG_DPKG_BROKEN"
+  dpkg_ok || die "$MSG_DPKG_BROKEN"
   did "$ST_OK"
   doing "$MSG_C_SHELL"
   dpkg-query -W -f='${db:Status-Abbrev} ${Maintainer}' "$SHELL_PKG" 2>/dev/null |
@@ -1083,6 +1124,52 @@ unpack_packages() {
   done
 }
 
+# Prints the libraries that the code of the taken extensions imports and this machine lacks; only packages already in the cache are read.
+missing_imports() {
+  local pkg
+  for pkg in "${EXT_PKGS[@]}"; do
+    verified "$pkg" || continue
+    dpkg-deb --fsys-tarfile "$(deb_file "$pkg")" |
+      tar -x -O --wildcards "${EXTENSIONS[@]/#/*/$EXT_DIR/}" 2>>"$LOG" || true
+  done | grep -aoE "$IMPORT_PATTERN" | sed 's|.*[/.]||' | sort -u |
+    grep -vxF -f <(find "$TYPELIB_ROOT" -name '*.typelib' -printf '%f\n' | sed 's/-[^-]*$//') || true
+}
+
+# Prints the library packages that Ubuntu counts to its desktop.
+desktop_libs() {
+  papt apt-cache dumpavail 2>>"$LOG" | WANT=$LIB_PKG_PATTERN awk -v task="$DESKTOP_TASK" '
+    /^Package: / { pkg = $2 }
+    /^Task: / && pkg ~ ENVIRON["WANT"] && index(" " $0 ",", " " task ",") { print pkg }' | sort -u
+}
+
+# Adds the packages of libraries that an extension imports but no extension package names, when Ubuntu's desktop has them.
+add_imported() {
+  local missing libs name pkg
+  missing=$(missing_imports)
+  [[ -n $missing ]] || return 0
+  libs=$(desktop_libs)
+  while read -r name; do
+    pkg=$(grep -iE "$LIB_PKG_PATTERN$name-([a-z0-9]+-)?[0-9.]+$" <<<"$libs" | head -n 1) || continue
+    [[ ! $pkg =~ $BLOCKED_PKG_PATTERN && " ${DEBS[*]} " != *" $pkg "* ]] || continue
+    ! installed "$pkg" || continue
+    apt-cache show "$pkg" &>/dev/null || continue
+    log "library of $name, from Ubuntu's desktop: $pkg"
+    DEBS+=("$pkg")
+  done <<<"$missing"
+}
+
+# After the download: a library that only the code just downloaded names is shown and asked for before anything is installed.
+late_debs() {
+  local known=" ${NEW_DEBS[*]} " before=${#DEBS[@]} deb
+  ((${#FETCH[@]})) || return 0
+  add_imported
+  ((${#DEBS[@]} > before)) || return 0
+  simulate_debs
+  say "$MSG_PLAN_LATE"
+  for deb in "${NEW_DEBS[@]}"; do [[ $known == *" $deb "* ]] || say '%s' "$ITEM_INDENT$deb"; done
+  need_consent "$MSG_Q_INSTALL"
+}
+
 # Lists the library packages the extensions need and Debian lacks.
 plan_debs() {
   local name
@@ -1091,6 +1178,7 @@ plan_debs() {
     [[ $name =~ $LIB_PKG_PATTERN && ! $name =~ $BLOCKED_PKG_PATTERN ]] || continue
     installed "$name" || DEBS+=("$name")
   done < <(depends_of "${EXT_PKGS[@]}")
+  add_imported
   WANT_TERMINAL=""
   [[ -z $TERMINAL ]] || installed "$TERMINAL" || WANT_TERMINAL=$TERMINAL
 }
@@ -1117,6 +1205,8 @@ install_debs() {
   for deb in "${NEW_DEBS[@]}"; do
     grep -qxF "deb=$deb" "$STAGE/state" || printf 'deb=%s\n' "$deb" >>"$STAGE/state"
   done
+  # On the disk before the first package is: after a loss of power the next run finds the names here.
+  sync "$STAGE/state" "$STAGE/$MARKER" "$STAGE" "${STAGE%/*}"
   doing "$MSG_S_DEBS"
   quiet env DEBIAN_FRONTEND=noninteractive apt-get "${APT_WAIT[@]}" install -y --no-install-recommends "${DEBS[@]}" ||
     die "$MSG_DEB_FAILED" "${DEBS[*]}"
@@ -1131,6 +1221,7 @@ build_look() {
   local pkg kind ext src found u=$CACHE/unpack s=$STAGE/share
   remove_own "$STAGE"
   make_own "$STAGE"
+  keep_left
   mkdir -p "$s/$EXT_DIR" "$s/$MODE_DIR" "$s/$SCHEMA_DIR" "$s/$SESSION_DIR" "$STAGE/dconf/defaults.d"
   for pkg in "${PKG_DATA[@]}" "${WALL_PKGS[@]}"; do
     for kind in "${DATA_KINDS[@]}"; do
@@ -1192,7 +1283,7 @@ find_session() {
   die "$MSG_BAD_SHAPE" "$PKG_SESSION"
 }
 
-# Writes the session entry: Ubuntu's own, with the three variables in front of its command.
+# Writes the session entry: Ubuntu's own, with the variables of the look in front of its command.
 make_entry() {
   mkdir -p "$STAGE/entry"
   sed "s|^Exec=|Exec=env XDG_DATA_DIRS=$LOOK/share:$DATA_DIRS DCONF_PROFILE=$LOOK/dconf/profile FONTCONFIG_FILE=$LOOK/$FONT_CONF |" \
@@ -1270,6 +1361,33 @@ make_variants() {
       log "style sheet variant placed: $name"
     done < <(gresource list "$file" 2>>"$LOG")
   done < <(jq -r --arg end "$RESOURCE_SUFFIX" '.[] | strings | select(endswith($end))' "$src")
+}
+
+# Prints the deepest folder that holds all of the paths read.
+common_dir() {
+  awk -F/ '{ sub("/[^/]*$", ""); if (NR == 1) n = split($0, a, "/")
+      split($0, b, "/"); for (i = 1; i <= n; i++) if (a[i] != b[i]) n = i - 1 }
+    END { for (i = 2; i <= n; i++) printf "/%s", a[i] }'
+}
+
+# Places the Shell's own icons that Ubuntu keeps in a resource file the Shell cannot load, and has the session lay them over GNOME's.
+make_shell_icons() {
+  local src=$CACHE/unpack/$PKG_MODE$SYS_SHARE/$MODE_DIR/$MODE.json res file items item root lay=""
+  while read -r res; do
+    file=$STAGE/share/${SYS_SHELL_DIR##*/}/$res
+    [[ -n $res && -f $file ]] || continue
+    ! same_resource "$res" || continue
+    items=$(gresource list "$file" 2>>"$LOG") || continue
+    [[ -n $items ]] || continue
+    ! grep -q "^$SHELL_RESOURCE_PREFIX" <<<"$items" || continue
+    root=$(common_dir <<<"$items")
+    while read -r item; do
+      mkdir -p "$STAGE/$OVERLAY_DIR${item%/*}"
+      gresource extract "$file" "$item" >"$STAGE/$OVERLAY_DIR$item" 2>>"$LOG" || die "$MSG_BAD_SHAPE" "$res"
+    done <<<"$items"
+    lay+=${lay:+:}$root=$LOOK/$OVERLAY_DIR$root
+  done < <(jq -r --arg end "$RESOURCE_SUFFIX" '.[] | strings | select(endswith($end))' "$src")
+  [[ -z $lay ]] || sed -i "s|^Exec=env |&$OVERLAY_VAR=$lay |" "$STAGE/entry/$SESSION.desktop"
 }
 
 # Writes the wallpaper lists, and the slide shows they name, with their paths fitted to the look's folder.
@@ -1400,12 +1518,14 @@ compile_all() {
 
 # Writes the state file; packages installed from Debian and the note of the default session are carried over.
 write_state() {
+  local deb
   {
     printf 'version=%s\nseries=%s\nrelease=%s\nended=%s\nshell_major=%s\ndate=%s\n' \
       "$VERSION" "$SERIES" "$RELEASE" "$ENDED" "$SHELL_MAJOR" "$(date +%F)"
     printf 'pkg=%s\n' "${VERSIONS[@]}"
     [[ -z $NO_TERMINAL ]] || printf 'no_terminal=%s\n' "$NO_TERMINAL"
     grep -E '^(deb|default_[a-z]+)=' "$LOOK/state" 2>/dev/null || true
+    for deb in "${LEFT_DEBS[@]}"; do ! installed "$deb" || printf 'deb=%s\n' "$deb"; done
   } >"$STAGE/state"
 }
 
@@ -2055,7 +2175,6 @@ keep_look() {
 # Installs, repairs and updates in seven steps; a first install shows the note and warning first.
 cmd_install() {
   local command=$MSG_CMD_INSTALL
-  recover
   [[ ! -d $LOOK ]] || command=$MSG_CMD_UPDATE
   [[ -z $RESET_USER ]] || command=$MSG_CMD_RESET
   banner "$command"
@@ -2089,6 +2208,7 @@ cmd_install() {
   reset_consent
   step 5
   fetch_packages
+  late_debs
   unpack_packages
   step 6
   work "$MSG_B_FILES" "$ST_DONE" build_look
@@ -2099,7 +2219,7 @@ cmd_install() {
   verify_extensions
   did "$(fmt "$MSG_B_EXT_N" "$(count_dirs "$STAGE/share/$EXT_DIR")" "${#EXTENSIONS[@]}")"
   work "$MSG_B_SCHEMAS" "$ST_DONE" place_schemas
-  work "$MSG_B_MODE" "$ST_DONE" make_mode make_variants
+  work "$MSG_B_MODE" "$ST_DONE" make_mode make_variants make_shell_icons
   work "$MSG_B_WALL" "$ST_DONE" make_wallpaper_lists
   work "$MSG_B_COMPILE" "$ST_DONE" compile_all write_state
   doing "$MSG_B_RULES"
@@ -2151,7 +2271,6 @@ change_dconf() {
 # Returns the look to its first state for the calling user: the steps of an update, then the settings cleared.
 cmd_reset() {
   read -r RESET_USER RESET_UID RESET_HOME < <(calling_user) || die "$MSG_RESET_NO_USER"
-  recover
   [[ -d $LOOK ]] || { say "$MSG_RESET_NONE"; exit 0; }
   cmd_install
 }
@@ -2223,14 +2342,14 @@ cmd_uninstall() {
   local debs=() path user="" uid="" home="" db="" before ending=$MSG_UNINSTALL_LEFT status=$ST_REMOVED
   read -r user uid home < <(calling_user) || true
   [[ -z $home ]] || db=$home/$USER_DB_DIR/$NAME
-  recover
   banner "$MSG_CMD_UNINSTALL"
   system_info
   step 1
   find_installed
   ((CHANGED == 0)) || ending=$MSG_UNINSTALL_DONE
   before=$(state_get default_before)
-  mapfile -t debs < <(state_get deb | sort -u)
+  mapfile -t debs < <({ state_get deb; printf '%s\n' "${LEFT_DEBS[@]}"; } | grep . | sort -u)
+  ((${#debs[@]} == 0)) || dpkg_ok || die "$MSG_DPKG_BROKEN"
   sort_debs "${debs[@]}"
   step 2
   if [[ -n $(state_get series) ]]; then
@@ -2246,7 +2365,8 @@ cmd_uninstall() {
   step 7
   remove_written
   default_back "$before"
-  remove_debs || status=$ST_KEPT
+  LEFT_DEBS=()
+  remove_debs || { status=$ST_KEPT; LEFT_DEBS=("${GO[@]}"); }
   for path in "${GO[@]}"; do item "$path" "$status"; done
   if [[ -e $db ]]; then
     # A running settings service holds the values in memory and would write them all back with the next change.

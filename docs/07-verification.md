@@ -1,4 +1,4 @@
-# ulook 1.0.4 — 7. Verification
+# ulook 1.0.5 — 7. Verification
 
 Index: [README.md](README.md).
 
@@ -32,7 +32,7 @@ packages were compared with the package lists. Nothing was run.
 | F15 | `ubuntu-settings` also holds system files (memory limits for services, network set-up) | `ubuntu-settings` 26.10 |
 | F16 | Besides the mode file, `ubuntu-session` and `ubuntu-settings` hold nothing else needed for the session | the packages |
 | F17 | A default GNOME installation of both Debian releases (everything the GNOME desktop task depends on or recommends, computed from the package lists) has `jq`, `dconf-cli`, `gjs`, `python3`, `gpgv` and GLib's tools. It lacks `ubuntu-keyring` and `distro-info-data`. Neither `curl` nor `wget` is present in both | Debian's package lists |
-| F18 | The same installation lacks three library packages that Ubuntu's extensions name: `gir1.2-gnomeautoar-0.1` and `gir1.2-gnomedesktop-3.0` (desktop icons need both) and `gir1.2-dbusmenu-glib-0.4` (recommended for tray icons). All three are in Debian. Every other library the four extensions import is present | Debian's package lists; the extensions' code |
+| F18 | The same installation lacks three library packages that Ubuntu's extensions use: `gir1.2-gnomeautoar-0.1` and `gir1.2-gnomedesktop-3.0` (desktop icons need both) and `gir1.2-dbusmenu-glib-0.4` (quick lists of the dock). All three are in Debian. The extension packages of 26.10 name all three, those of 25.04 only the first two (F31). Every other library the four extensions import is present, apart from the one for snap | Debian's package lists; the extensions' code |
 | F19 | Of Ubuntu's pinned applications, a default Debian GNOME has the file manager, the word processor and the help viewer; it has the web browser only under another name; it lacks the mail program and the music player | Debian's package lists; `ubuntu-settings` |
 | F20 | The four extensions keep their settings lists in the system's settings folder, not in their own folders. The dock's settings list has the same name as that of Dash to Dock. The dock's default values are in a defaults file of its own | Ubuntu's extension packages of both releases |
 | F21 | Each extension states the GNOME Shell versions it supports in its own description file | the same |
@@ -44,6 +44,8 @@ packages were compared with the package lists. Nothing was run.
 | F27 | Terminal colours, older release. `ubuntu-settings` sets only the dark variant of the terminal's window. The background colour comes from Yaru's GTK 3 theme, through style names that an Ubuntu-only change adds to the terminal program. Debian's package of that terminal does not have this change | packaging files of the terminal in Ubuntu 25.04 and in Debian 13; `yaru-theme-gtk` |
 | F28 | Accent colours. Yaru's Shell stylesheet holds no accent colour of its own: it asks the Shell for the accent, in both releases. Yaru's shades of the accent colours are written in the source of Ubuntu's patched Shell and `libadwaita`, in no data file. The same patches switch the GTK 3 theme and the icons to Yaru's colour variants, and add a brown accent. `yaru-theme-gtk` and `yaru-theme-icon` hold a variant for each of Yaru's colours; `yaru-theme-gnome-shell` holds only light and dark | Yaru packages of both releases; packaging files of `gnome-shell`, `libadwaita-1` and `gsettings-desktop-schemas` in Ubuntu 26.10 |
 | F29 | Variants of the Shell style sheet. Debian's Shell asks for the mode's style sheet under three names: with `-high-contrast` added when high contrast is on, with `-dark` or `-light` added according to the mode's colour scheme and the chosen style, then the plain name. Each is looked for as F7 says, and the choice is made again when the style changes. Same code in the Shell of all three Debian releases. Ubuntu's mode asks for the light scheme. Yaru's theme resource, which Ubuntu's mode names and Debian's Shell cannot load (F6), holds the dark and the high-contrast variant under exactly these names; as plain files the package ships them only in a second folder, under the plain name. The two are identical byte for byte, in both releases | `gnome-shell` of the three Debian releases; `yaru-theme-gnome-shell` and `gnome-shell-common` of 25.04; `yaru-theme-gnome-shell` of 26.10 |
+| F30 | GLib lays the files of a folder over the entries of a compiled resource when the variable `G_RESOURCE_OVERLAYS` names the entries' path and the folder. Debian's Shell reads its own icons from a resource of its own, under the same paths and names as Yaru's icon resource, which holds 56 icons in 25.04 and 70 in 26.10 | GLib's documentation; `yaru-theme-gnome-shell` of both releases; seen on the three Debian releases |
+| F31 | The library of the dock's quick lists is part of the installation image of Ubuntu 25.04 and 26.10. In 25.04 no package names it in `Depends` or `Recommends` except the library's own family, and `update-manager` only suggests it; it comes through the list of packages that make up Ubuntu's desktop, which the package lists show in the field `Task` | manifests of the two installation images; Ubuntu's package lists |
 
 ## 7.2 Checks on clean installations
 
@@ -97,6 +99,9 @@ and what was seen is in the project's record of the runs (7.7).
 | C41 | Diagnosis (D84). With a file of the look deleted, one changed, one added, the session entry deleted, one package of the download cache deleted and one damaged: the next run names each of the six before and after the question, downloads the two packages again, shows four differences as put right and counts them in the result. The run after it finds nothing, changes nothing and does not restart. After a new script alone, only the script copy is named and the machine does not restart (D91) | D84 | Passed on the three releases |
 | C42 | Reset (D89). With values in the Ubuntu session's database of the calling user, some of settings that came with the look and some of others (keyboard layouts, the software centre's time stamps, the style): `--reset` shows and clears the first and leaves the others whole; with the user's settings service running and without it; Debian's own database and the log hold nothing of it | D89, 6.5.2 | Passed on the three releases |
 | C43 | AppArmor (D86). After install the rule files stand in the additions folders and a program confined by a profile that uses the shared rules reads a file of the look, which it could not before; with AppArmor absent nothing is written; a damaged or deleted rule file is named and written again; after `--uninstall` the files and the folders the script made are gone and the read is refused again; Debian's own AppArmor files are unchanged | D86 | Passed on the three releases |
+| C44 | Icons of the Shell (D96). In the Ubuntu session the quick settings show Yaru's icons, in the light and the dark style; Debian's session has no overlay and shows GNOME's; the session starts without an error | D96, 5.4 | Passed on the three releases |
+| C45 | Quick lists (D71, D95). After an install or `--update` the library is there, and the dock reports nothing missing. An application that offers a quick list shows its entries in the menu of its dock icon. `--uninstall` removes the library again | D71, D95 | Passed on the three releases |
+| C46 | A run cut off while Debian's packages are being installed (D98): power cut in a first install and in an update, process killed. The names are still recorded; with a broken package manager the script ends and keeps them; after its repair an install or an update takes them over, and `--uninstall` leaves none of them | D98 | Passed: a first install cut off on the three releases, an update on sid, a killed process on Debian 13 |
 
 ## 7.3 Where the checks run
 
@@ -120,7 +125,7 @@ State: Decided (D51).
 | Level | Where | What | Passed when |
 |---|---|---|---|
 | 1 | anywhere; no Debian and no network needed | syntax check and static analysis of the script; each function run against sample input written for the tests (a session entry, a Shell mode, defaults files, a release list, package lists in every known shape); every command with "yes", "no" and no terminal, the answers given through a terminal the test provides; a run answered with "no" leaves nothing behind | every test passes, without exception |
-| 2 | clean virtual machines: the matrix of 7.4 | checks C8 to C43 with the script; install, login, update, reset, uninstall; the variants | every check is recorded as a fact |
+| 2 | clean virtual machines: the matrix of 7.4 | checks C8 to C46 with the script; install, login, update, reset, uninstall; the variants | every check is recorded as a fact |
 | 3 | one real machine in daily use, last | install, login, daily use, update, uninstall | Debian's own session is the same before and after |
 
 The sample input holds no file of Ubuntu's (rule 3.3). Screenshots for
@@ -130,7 +135,7 @@ the README are taken at level 2 (D52).
 
 | Level | State |
 |---|---|
-| 1 | passed: 205 tests, syntax check and static analysis |
+| 1 | passed: 227 tests, syntax check and static analysis |
 | 2 | passed on Debian 13, the next release and sid, except C18. With the final script: the cycle of uninstall, install, `--update`, damage, repair, repeated run, `--reset`, uninstall and install ends with 0 at every step, and files, packages, package sources, Debian's settings database and the home folder are identical before the install and after the uninstall |
 | Comparison with real Ubuntu 25.04 and 26.10 | the files of the extensions, themes, fonts and wallpapers are identical, except the slide show of the wallpapers, whose paths are fitted since version 1.0.4 (D21), the icons that carry Debian's logo (D73) and the Shell's two style sheets of D79, which Debian has besides; the generic font names give the same fonts; of about 1350 settings values that both systems have, 13 differ, each explained (record, seventh run). Repeated with the published script against the kept records of the two Ubuntu installations (record, twenty-fourth run) |
 | 3 | one real machine, Debian 13: install, `--update` three times, daily use in the Ubuntu session, `--reset`, `--uninstall`. The Ubuntu session started by itself and the read-only checks passed. After `--reset` the session was at its first state. After `--uninstall` Debian's own session started by itself with its look and settings as before; its settings database was unchanged, by checksum, through all of it; nothing of the look is left outside the user's home folder |
@@ -139,12 +144,12 @@ Open:
 
 | Item | Waits for |
 |---|---|
-| C18 | the next Ubuntu release |
+| C18 | the next Ubuntu release. Rehearsed on sid with Ubuntu 27.04, still in development, shown to the test copy of the script as released: the look was built from it and ran without a change to the script |
 | Level 3, the rest | the user of that machine |
 
 ## 7.7 Results
 
-The record of every run, with the findings numbered 1 to 118, is a
+The record of every run, with the findings numbered 1 to 121, is a
 working file of the project and is not published. References in the
 documents to "07-verification 7.7, finding N", to "record, finding N"
 or to a numbered run mean that record.
