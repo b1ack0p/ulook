@@ -52,7 +52,7 @@ check "no tab characters" "$(grep -c $'\t' "$SCRIPT")" 0
 check "no release name of Ubuntu or Debian" \
   "$(grep -ciwE 'plucky|questing|resolute|stonking|noble|oracular|trixie|forky|bookworm|duke' "$SCRIPT")" 0
 check "no version number of a release except the oldest Debian" \
-  "$(grep -v '^ *#' "$SCRIPT" | grep -cE '\b(2[0-9]\.(04|10)|1[0-9])\b')" 1
+  "$(grep -vE '^( *#|VERSION=)' "$SCRIPT" | grep -cE '\b(2[0-9]\.(04|10)|1[0-9])\b')" 1
 check "no colour code" "$(grep -ciE '#[0-9a-f]{6}\b' "$SCRIPT")" 0
 check "no theme, font or palette name as a value" \
   "$(grep -ciE "(=|')(yaru|ubuntu sans|adwaita)" "$SCRIPT")" 0
@@ -116,7 +116,7 @@ check "major version of a pre-release" "$(call major_of 52~beta-1)" 52
 
 # ---------------------------------------------------------------- system
 
-os() { printf '%s\n' "$@" >"$T/os-release"; call debian_ok >/dev/null 2>&1; echo $?; }
+os() { printf '%s\n' "$@" >"$T/os-release"; call check_debian >/dev/null 2>&1; echo $?; }
 check "oldest supported Debian is accepted" "$(os 'ID=debian' 'VERSION_ID="13"')" 0
 check "a later Debian is accepted" "$(os 'ID=debian' 'VERSION_ID="14"')" 0
 check "a Debian without a number is accepted" "$(os 'ID=debian')" 0

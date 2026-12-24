@@ -1,4 +1,4 @@
-# ulook 1.0.9 — 7. Verification
+# ulook 1.0.10 — 7. Verification
 
 Index: [README.md](README.md).
 

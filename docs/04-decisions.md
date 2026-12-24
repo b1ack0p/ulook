@@ -1,4 +1,4 @@
-# ulook 1.0.9 — 4. Decisions
+# ulook 1.0.10 — 4. Decisions
 
 Index: [README.md](README.md).
 
@@ -8,7 +8,7 @@ they are kept because the other documents refer to them. How a decision
 is carried out is described in [05-structure.md](05-structure.md) and
 [06-algorithm.md](06-algorithm.md).
 
-All decisions are made (D1 to D108). None is open. D27 was replaced by
+All decisions are made (D1 to D109). None is open. D27 was replaced by
 D76 and D85 by D89; they are no longer listed.
 
 ## 4.1 Decisions
@@ -156,6 +156,7 @@ D76 and D85 by D89; they are no longer listed.
 | D101 | Version 1.0.7 brings D100 | – |
 | D103 | Version 1.0.8 brings D102 | – |
 | D105 | Version 1.0.9 brings D104 and D106 to D108 | – |
+| D109 | Version 1.0.10 changes no behaviour: repeated code is written once, comments are shortened to the coding standard (D64) | 5 |
 | D55 | The repository is public. Its address is <https://github.com/b1ack0p/ulook> and stands in the script's tables. (First decided as an account named after the project; changed at publication) | – |
 | D56 | The project and its command are named `ulook` | – |
 
