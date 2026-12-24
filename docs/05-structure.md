@@ -1,4 +1,4 @@
-# ulook 1.0.8 — 5. Structure
+# ulook 1.0.9 — 5. Structure
 
 Index: [README.md](README.md). The structure is decided (D21, D30, D32, D76).
 The checks named in the tables have passed
@@ -48,7 +48,7 @@ login screen
 | `/usr/local/share/ulook.old/` | the earlier look's folder during the switch of a rebuild; removed in the same run | folder |
 | `/usr/local/share/wayland-sessions/<name>.desktop` | session entry; written last, removed first | generated (D21) |
 | `/usr/local/lib/systemd/user/gnome-session@<name>.target.d/` | Ubuntu's session drop-in | Ubuntu's file |
-| `/usr/local/sbin/ulook` | copy of the script (D32). Found by the administrator's command path, so every command is run as `sudo ulook …` | file |
+| `/usr/local/bin/ulook` | copy of the script (D32). Found by every user's command path; the script asks for administrator rights itself (D108). Versions up to 1.0.8 kept it in `/usr/local/sbin`; that copy is removed | file |
 | `/var/cache/ulook/` | apt's private folders; the downloaded Ubuntu packages; the two Debian packages of D48, unpacked; the last newer script that was downloaded (D40); the GNOME Shell version of each Ubuntu series already looked at. Unpacked packages only while the script runs | cache |
 | `/var/log/ulook.log` | record of the last run; readable by the administrator only; holds no user's settings | log |
 | `/run/ulook.restart` | there while a change of the look waits for a restart (D102); an empty file, gone with the restart; stays after `--uninstall` until then | mark |

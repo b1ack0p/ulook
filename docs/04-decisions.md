@@ -1,4 +1,4 @@
-# ulook 1.0.8 — 4. Decisions
+# ulook 1.0.9 — 4. Decisions
 
 Index: [README.md](README.md).
 
@@ -8,7 +8,7 @@ they are kept because the other documents refer to them. How a decision
 is carried out is described in [05-structure.md](05-structure.md) and
 [06-algorithm.md](06-algorithm.md).
 
-All decisions are made (D1 to D103). None is open. D27 was replaced by
+All decisions are made (D1 to D108). None is open. D27 was replaced by
 D76 and D85 by D89; they are no longer listed.
 
 ## 4.1 Decisions
@@ -95,6 +95,7 @@ D76 and D85 by D89; they are no longer listed.
 | D61 | After `--uninstall` the machine is back at Debian's default settings and look. Debian's settings were never changed (D68), so nothing has to be set back | 1 |
 | D39 | Ubuntu's files are brought up to date by hand, with `--update`. Version 1.0 has no hook and no timer | 1, 5 |
 | D40 | When a newer version of the script exists, the script says so, shows the link to the project's repository and asks. On "yes" it downloads and installs the newer script, which goes on at once with the same command; its own questions follow as in every run | 1, 6 |
+| D108 | The script works with `sudo` and without it. Started without administrator rights, every command except `--help` starts itself again through `sudo`, which asks for the password once, at the beginning; without the password nothing is done. The copy lies in `/usr/local/bin`, where every user finds it: from forky on `sudo` does not look for commands below `/usr/local`, and rule 1 leaves both its settings and `/usr/bin` alone | 1, 4, 5 |
 | D49 | A newer script is downloaded from the project's repository only, over an encrypted connection. It is installed only when it is complete and of the announced version | 1 |
 | D45 | Before it installs, updates, resets or removes anything, the script shows what it is about to do and asks for consent with yes or no. At a first install the disclaimer is shown before the first step, as a short note and warning | 5, 6 |
 | D46 | The default answer is "no". Without a terminal the script does not ask and the answer counts as "no". No option answers in advance: the script always asks | 1 |
@@ -105,6 +106,7 @@ D76 and D85 by D89; they are no longer listed.
 | D78 | A run that changed the system ends with a restart, after a countdown of 60 seconds: Enter restarts at once, Ctrl-C cancels, and when the time is up the machine restarts. What is announced and what counts as a change: D91; without a terminal nothing is restarted. The countdown is not a question of consent, so the default of D46 does not hold for it. | 5 |
 | D91 | The restart is announced before the question, so that a "yes" is given with the knowledge of it. It follows only when the look in use changed: a file of the look, the session entry, the drop-in or a rule file differs, a Debian package was installed, or a setting was cleared. A new copy of the script, a package put back into the download cache or a new date in the script's records alone does not restart the machine (06-algorithm 6.5.5) | 5, 6 |
 | D102 | A change of the look that still waits for a restart is remembered until the machine has restarted. Until then every command that ends normally announces the restart and offers it again with the countdown, also when it changed nothing itself, `--reset` and `--uninstall` included. After a restart nothing is offered without a new change (06-algorithm 6.5.5) | 5, 6 |
+| D104 | The note of a due restart is written right before the change it stands for: before the look is switched in, before the first setting is cleared and before the first path is removed. A run that is cut off after that leaves the note. A Debian package that a cut-off run had installed counts as a change of the next run; one that it had only noted and not come to install leaves the record (06-algorithm 6.5.5) | 5, 6 |
 | D60 | One run of the script at a time | 1 |
 
 ### Debian's packages and safety
@@ -113,6 +115,8 @@ D76 and D85 by D89; they are no longer listed.
 |---|---|---|
 | D4 | Debian supplies only what is needed to run the look: the keyring, the list of Ubuntu releases, the libraries Ubuntu's extensions import, the tools of the script, and, on request, the terminal of D65 | goal, 3 |
 | D58 | From Debian the script installs only the packages the look needs, with their dependencies, after asking the user. It does not carry out Debian's general update. If a needed package cannot be found, the script asks and, on "yes", refreshes the package lists and goes on | 1, 5 |
+| D106 | A package that the user has put on hold counts as installed. `--uninstall` leaves it in place and says so | 1 |
+| D107 | A proxy that is set for Debian's package manager is used for Ubuntu's archive as well; no other setting is taken over. The file that holds it is readable by the administrator only, since the address can hold a password | 1, 5 |
 | D98 | The names of the Debian packages a run is about to install are on the disk before the first of them is installed. When the run is cut off (loss of power, a killed process), the next run finds them: an install or an update takes them over into the look's record, and `--uninstall` shows and removes them. Until then the record is kept, also when that run ends early. Nothing is removed without the question | 1 |
 | D65 | Terminal: when the terminal that the Ubuntu release in use has as its default is not installed, the script says so and asks. On "yes" it installs Debian's own package of that terminal; on "no" it goes on without it. The script installs no other program | 1, 5 |
 | D92 | A "no" to the terminal of D65, given on a terminal, is remembered until the look is uninstalled: the same terminal is not offered again. The user can install it at any time with Debian's package manager, and the next run uses it | 5 |
@@ -151,6 +155,7 @@ D76 and D85 by D89; they are no longer listed.
 | D99 | Version 1.0.6 brings the new form of D40: before it, the script ended after it had replaced itself, and the user had to start it again | – |
 | D101 | Version 1.0.7 brings D100 | – |
 | D103 | Version 1.0.8 brings D102 | – |
+| D105 | Version 1.0.9 brings D104 and D106 to D108 | – |
 | D55 | The repository is public. Its address is <https://github.com/b1ack0p/ulook> and stands in the script's tables. (First decided as an account named after the project; changed at publication) | – |
 | D56 | The project and its command are named `ulook` | – |
 

@@ -1,4 +1,4 @@
-# ulook 1.0.8 — 6. Algorithm
+# ulook 1.0.9 — 6. Algorithm
 
 Index: [README.md](README.md). State: decided; the checks of
 [07-verification.md](07-verification.md) have passed. This document describes what
@@ -54,7 +54,7 @@ without it their record would be lost with the look (D98).
 
 | Check | Install, `--update`, `--reset` | `--uninstall` | On failure |
 |---|---|---|---|
-| Run with administrator rights | yes | yes | stop |
+| Run with administrator rights | yes | yes | start again through `sudo` (D108); stop without it |
 | No other run of the script is going (D60) | yes | yes | stop |
 | Debian's package manager is not busy and reports no broken state. When another program holds it, the script waits up to a minute for it | yes | only when the record names packages of Debian (D98) | stop |
 | The system is Debian itself, not a system derived from it (D38) | yes | no | stop |
@@ -217,7 +217,7 @@ Never touched: the user's files, the user's own installations, the
 user's other settings, the records of other users on the login screen
 (D62).
 
-### 6.5.5 Restart (D78, D102)
+### 6.5.5 Restart (D78, D102, D104)
 
 A run that changed the look in use ends with a restart of the machine.
 The script says so before the question (D91).
@@ -242,8 +242,8 @@ The script says so before the question (D91).
 | The look did not change, and no earlier change waits | no countdown; the summary says that no restart is needed |
 | The look did not change, but the machine has not restarted since an earlier change (D102) | the run says so before the question and at the end, and counts down as above |
 
-The change is noted in an empty file under `/run` as soon as the look is
-switched in or removed. That folder is emptied by every start of the
+The change is noted in an empty file under `/run` right before it is
+made, so that a run cut off in the middle leaves the note (D104). That folder is emptied by every start of the
 machine, so the note lasts exactly as long as the restart is due.
 
 The exit status is not changed by the restart or its cancelling.
@@ -288,7 +288,7 @@ sources, keys, lists, state and cache, all below `/var/cache/ulook/`.
 
 | Property | How |
 |---|---|
-| Reads nothing of the system's apt configuration | every configuration folder and file is set to a private path |
+| Reads nothing of the system's apt configuration except a proxy | every configuration folder and file is set to a private path; the proxy settings are copied (D107) |
 | Trusts only Ubuntu's archive key | key file from Debian's `ubuntu-keyring` package, read from the cache (D48) |
 | Verifies | apt checks the signed list; the script checks every package file against the strongest checksum that list carries (some releases carry only one kind); an unverified file ends the run |
 | Uses | `update` and `download` only. Never `install` |

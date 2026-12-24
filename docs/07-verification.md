@@ -1,4 +1,4 @@
-# ulook 1.0.8 — 7. Verification
+# ulook 1.0.9 — 7. Verification
 
 Index: [README.md](README.md).
 
@@ -104,6 +104,9 @@ and what was seen is in the project's record of the runs (7.7).
 | C46 | A run cut off while Debian's packages are being installed (D98): power cut in a first install and in an update, process killed. The names are still recorded; with a broken package manager the script ends and keeps them; after its repair an install or an update takes them over, and `--uninstall` leaves none of them | D98 | Passed: a first install cut off on the three releases, an update on sid, a killed process on Debian 13 |
 | C47 | No silent waiting (D100). Every run is timed on a terminal: whenever nothing new appears for two seconds or more, the last line names the work that is going on | D100 | Passed on the three releases: first install, `--update`, `--uninstall`; `--reset` on sid |
 | C48 | A restart that is still due (D102). After a change and a cancelled countdown, a repeated install, `--update`, `--reset` and `--uninstall` offer the restart again, a second `--uninstall` and a `--reset` without a look included; after a real restart a run without a change offers nothing | D102 | Passed on the three releases |
+| C49 | A run cut off after the change (D104). Killed at the moment the look is switched in, the first setting is cleared or the session entry is removed, the next run offers the restart | D104 | Passed on the three releases |
+| C50 | Packages on hold and a proxy (D106, D107). With GNOME Shell and a library of the look on hold, `--update` runs and asks nothing, and `--uninstall` leaves the library; with a proxy set for Debian's package manager, Ubuntu's archive is asked through it, and a plain user cannot read its password | D106, D107 | Passed on the three releases |
+| C51 | Started by a plain user, by name (D108): the password is asked for once, a wrong one changes nothing, `--help` asks for none; an update from 1.0.8 leaves no copy at the old place | D108 | Passed on the three releases; `sudo ulook` is found on Debian 13 only |
 
 ## 7.3 Where the checks run
 
@@ -127,7 +130,7 @@ State: Decided (D51).
 | Level | Where | What | Passed when |
 |---|---|---|---|
 | 1 | anywhere; no Debian and no network needed | syntax check and static analysis of the script; each function run against sample input written for the tests (a session entry, a Shell mode, defaults files, a release list, package lists in every known shape); every command with "yes", "no" and no terminal, the answers given through a terminal the test provides; a run answered with "no" leaves nothing behind | every test passes, without exception |
-| 2 | clean virtual machines: the matrix of 7.4 | checks C8 to C48 with the script; install, login, update, reset, uninstall; the variants | every check is recorded as a fact |
+| 2 | clean virtual machines: the matrix of 7.4 | checks C8 to C51 with the script; install, login, update, reset, uninstall; the variants | every check is recorded as a fact |
 | 3 | one real machine in daily use, last | install, login, daily use, update, uninstall | Debian's own session is the same before and after |
 
 The sample input holds no file of Ubuntu's (rule 3.3). Screenshots for
@@ -137,7 +140,7 @@ the README are taken at level 2 (D52).
 
 | Level | State |
 |---|---|
-| 1 | passed: 238 tests, syntax check and static analysis |
+| 1 | passed: 249 tests, syntax check and static analysis |
 | 2 | passed on Debian 13, the next release and sid, except C18. With the final script: the cycle of uninstall, install, `--update`, damage, repair, repeated run, `--reset`, uninstall and install ends with 0 at every step, and files, packages, package sources, Debian's settings database and the home folder are identical before the install and after the uninstall |
 | Comparison with real Ubuntu 25.04 and 26.10 | the files of the extensions, themes, fonts and wallpapers are identical, except the slide show of the wallpapers, whose paths are fitted since version 1.0.4 (D21), the icons that carry Debian's logo (D73) and the Shell's two style sheets of D79, which Debian has besides; the generic font names give the same fonts; of about 1350 settings values that both systems have, 13 differ, each explained (record, seventh run). Repeated with the published script against the kept records of the two Ubuntu installations (record, twenty-fourth run) |
 | 3 | one real machine, Debian 13: install, `--update` three times, daily use in the Ubuntu session, `--reset`, `--uninstall`. The Ubuntu session started by itself and the read-only checks passed. After `--reset` the session was at its first state. After `--uninstall` Debian's own session started by itself with its look and settings as before; its settings database was unchanged, by checksum, through all of it; nothing of the look is left outside the user's home folder |

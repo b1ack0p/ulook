@@ -26,7 +26,7 @@ call() {
   (
     # shellcheck disable=SC1090
     source "$SCRIPT"
-    LOOK=$T/look STAGE=$T/look.new OLD=$T/look.old CACHE=$T/cache LOG=$T/log
+    LOOK=$T/look STAGE=$T/look.new OLD=$T/look.old CACHE=$T/cache LOG=$T/log RESTART_MARK=$T/restart-mark
     OWN_DIRS=("$LOOK" "$STAGE" "$OLD" "$CACHE")
     SYS_SHARE=$T/sys DATA_DIRS=$T/local:$T/sys SYS_SHELL_DIR=$T/sys/gnome-shell
     OS_RELEASE=$T/os-release APPARMOR_DIR=$T/apparmor
@@ -70,10 +70,17 @@ check "unknown command ends with 2" "$?" 2
 "$SCRIPT" --update --reset >/dev/null 2>&1
 check "two commands end with 2" "$?" 2
 if ((EUID != 0)); then
-  "$SCRIPT" >/dev/null 2>&1
-  check "install without administrator rights ends with 1" "$?" 1
-  "$SCRIPT" --uninstall >/dev/null 2>&1
-  check "uninstall without administrator rights ends with 1" "$?" 1
+  # A stand-in for sudo: the tests never ask for administrator rights.
+  mkdir -p "$T/fake" "$T/bare"
+  printf '#!/bin/bash\necho "sudo $*"\n' >"$T/fake/sudo"
+  chmod 755 "$T/fake/sudo"
+  for tool in bash date dirname; do ln -s "$(command -v "$tool")" "$T/bare/$tool"; done
+  check "rights: the script starts itself again through sudo, by its full path" \
+    "$(PATH=$T/fake:$PATH "$SCRIPT")|$(PATH=$T/fake:$PATH "$SCRIPT" --update)" \
+    "sudo -- bash $(realpath "$SCRIPT")|sudo -- bash $(realpath "$SCRIPT") --update"
+  check "rights: --help does not ask for them" "$(PATH=$T/fake:$PATH "$SCRIPT" --help | grep -c '^sudo ')" 0
+  check "rights: without sudo the run ends with 1 and says why" \
+    "$(PATH=$T/bare "$SCRIPT" --uninstall 2>&1 | grep -c 'sudo was not found') $(PATH=$T/bare "$SCRIPT" --uninstall >/dev/null 2>&1; echo $?)" "1 1"
 fi
 check "help shows the disclaimer" "$("$SCRIPT" --help | grep -c 'not affiliated')" 1
 
@@ -641,7 +648,7 @@ rm -f "$T/cache/ulook.new" "$T/out/self"
 
 # A stand-in for apt: removing b would take the foreign package x along.
 # shellcheck disable=SC2016
-APT='installed() { :; }; apt-get() { shift 2; case "$*" in "a b c") printf "Remv %s\n" a b c x ;; b) printf "Remv %s\n" b x ;; *) printf "Remv %s\n" "$@" ;; esac; }'
+APT='installed() { :; }; apt-get() { shift 3; case "$*" in "a b c") printf "Remv %s\n" a b c x ;; b) printf "Remv %s\n" b x ;; *) printf "Remv %s\n" "$@" ;; esac; }'
 check "packages: one that has to stay does not keep the others" \
   "$(run "$APT; sort_debs a b c; echo \"\${GO[*]}|\${STAY[*]}\"")" "a c|b"
 
@@ -964,7 +971,7 @@ DUE='RESTART_MARK=$T/due/mark; [[ ! -e $RESTART_MARK ]] || DUE=1; restart() { ec
 check "restart due: without a change nothing is noted or offered" \
   "$(run "$DUE; finish; [[ ! -e \$RESTART_MARK ]] && echo clean")" clean
 check "restart due: a change is noted and the restart offered" \
-  "$(run "$DUE; CHANGED=1; finish; [[ -e \$RESTART_MARK ]] && echo noted" | tr '\n' ' ')" "RESTART noted "
+  "$(run "$DUE; note_change; finish; [[ -e \$RESTART_MARK ]] && echo noted" | tr '\n' ' ')" "RESTART noted "
 check "restart due: without a restart since, the next run offers it again" \
   "$(run "$DUE; finish" | grep -c 'RESTART\|earlier change')" 2
 check "restart due: a reset without a look offers it too" \
@@ -973,6 +980,42 @@ check "restart due: it is announced in place of the possible one" \
   "$(run "$DUE; announce_restart" | grep -c 'earlier change')" 1
 rm "$T/due/mark"
 check "restart due: after a restart nothing is offered" "$(run "$DUE; finish; echo end")" end
+
+# ---- 1.0.9: the note is written before the change (D104)
+
+CUTOFF='mkdir -p "$T/cutoff"; LOOK=$T/cutoff/look STAGE=$T/cutoff/new OLD=$T/cutoff/old RESTART_MARK=$T/cutoff/mark SELF=$T/cutoff/self
+  ENTRY_DIR=$T/cutoff/entry UNIT_DIR=$T/cutoff/unit APPARMOR_DIR=$T/cutoff/aa SESSION=sample DROPIN=d
+  build() { make_own "$STAGE"; mkdir -p "$STAGE"/{entry,unit,share}; echo e >"$STAGE/entry/sample.desktop"; echo "$1" >"$STAGE/share/icon"; echo "pkg=$1" >"$STAGE/state"; }'
+run "$CUTOFF; build old; activate; rm \"\$RESTART_MARK\"" >/dev/null
+check "cut off: the same look again leaves no note" \
+  "$(run "$CUTOFF; build old; activate >/dev/null; echo \$CHANGED; ls \"\$RESTART_MARK\"" 2>/dev/null)" 0
+run "$CUTOFF; build new; place() { kill -9 \$BASHPID; }; activate" >/dev/null 2>&1
+check "cut off: a run killed right after the switch has left the note" \
+  "$(cat "$T/cutoff/look/share/icon") $([[ -e $T/cutoff/mark ]] && echo noted)" "new noted"
+check "cut off: a Debian package of a cut-off run counts as a change" \
+  "$(run "$CUTOFF; rm \"\$RESTART_MARK\"; LEFT_DEBS=(lib); build new; activate >/dev/null; echo \$CHANGED")" 1
+check "cut off: a reset notes the change before the first setting is cleared" \
+  "$(run "$CUTOFF; rm -f \"\$RESTART_MARK\"; RESET_USER=u RESET_PATHS=(/a); rebuild_settings() { [[ -e \$RESTART_MARK ]] && echo noted; exit 1; }; clear_settings" | grep -c noted)" 1
+
+check "cut off: a package that never came to be installed leaves the record" \
+  "$(run "$CUTOFF; LEFT_DEBS=(never there); installed() { [[ \$1 == there ]]; }; VERSIONS=() SERIES=s RELEASE=1 ENDED= SHELL_MAJOR=1; make_own \"\$STAGE\"; write_state; echo \"\${LEFT_DEBS[*]}\"")" there
+
+# ---- 1.0.9: packages on hold (D106) and a proxy (D107)
+
+check "hold: a package on hold is an installed one, a removed one is not" \
+  "$(run 'dpkg-query() { echo "$S "; }; for S in ii hi ri rc un hn; do installed x && printf "%s " "$S"; done; true')" "ii hi ri "
+check "hold: a package on hold stays at an uninstall, the others go" \
+  "$(run 'installed() { :; }; apt-get() { [[ " $* " != *" held "* ]] || { printf "Remv held\n"; return 100; }; shift 3; printf "Remv %s\n" "$@"; }
+    sort_debs one held two; echo "${GO[*]}|${STAY[*]}"')" "one two|held"
+check "proxy: the one set for Debian's package manager is taken over, nothing else" \
+  "$(run 'CACHE=$T/proxy; for_apt() { :; }; apt-config() { printf "%s\n" "APT \"\";" "Acquire::http::Proxy \"http://p:1\";" "Acquire::Retries \"9\";"; }
+    private_apt; tail -n 1 "$CACHE/apt.conf"; grep -c "p:1\|Retries" "$CACHE/apt.conf"' | tr '\n' ' ')" 'Acquire::http::Proxy "http://p:1"; 1 '
+
+check "old copy: the one the script placed is removed, a foreign one stays" \
+  "$(run 'CACHE=$T/oldcopy; make_own "$CACHE"; echo new >"$CACHE/$NAME.new"; for c in new other; do echo $c >"$T/oldself"; ! own_copy "$T/oldself" || rm -f "$T/oldself"; [[ -e $T/oldself ]] && echo "$c stays" || echo "$c gone"; done' | tr '\n' ' ')" "new gone other stays "
+
+check "proxy: the file that can hold its password is readable by the administrator only" \
+  "$(run 'CACHE=$T/proxy; for_apt() { :; }; chmod 644 "$CACHE/apt.conf"; private_apt; stat -c %a "$CACHE/apt.conf"')" 600
 
 # A look with its paths, removed by a stand-in for the administrator.
 W=$T/gone

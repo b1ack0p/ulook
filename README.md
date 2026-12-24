@@ -92,7 +92,7 @@ The script installs nothing on these and says why.
 | Debian itself, release 13 or later         | see section 3                                                                                                                                                                                                                                                                                                                                                         |
 | GNOME desktop from Debian's packages       | a default Debian installation with GNOME has it                                                                                                                                                                                                                                                                                                                       |
 | GNOME's login screen and a Wayland session | the same                                                                                                                                                                                                                                                                                                                                                              |
-| Administrator rights                       | every command is run with `sudo`                                                                                                                                                                                                                                                                                                                                      |
+| Administrator rights                       | every command except `--help` asks for the password, through `sudo`                                                                                                                                                                                                                                                                                                   |
 | A terminal                                 | the script asks questions and waits for "yes" or "no"                                                                                                                                                                                                                                                                                                                 |
 | A network connection                       | for install and update; uninstall works without                                                                                                                                                                                                                                                                                                                       |
 | Free disk space                            | the script asks for 550 MB free below `/usr/local` and 900 MB free below `/var/cache`, together when both are on one disk partition, less what its cache already holds, and checks this before it starts. The look takes about 450 MB, and twice that for a moment while it is rebuilt; the download cache takes about 700 MB during a run and 260 to 300 MB after it |
@@ -318,11 +318,11 @@ installed.
    <https://github.com/b1ack0p/ulook>, with the web browser. A default Debian has no download
    command.
 2. Open a terminal.
-3. Run the script with administrator rights, giving the path of the
-   downloaded file:
+3. Run the script, giving the path of the downloaded file. It asks for
+   your password, because it needs administrator rights:
 
    ```
-   sudo bash Downloads/ulook
+   bash Downloads/ulook
    ```
 
 4. Read what the script shows: what it found on this system, the note
@@ -346,18 +346,25 @@ menu at the next login. The login screen remembers the session chosen
 last, and the script does not change it again: neither a repeated
 install nor `--update` nor `--reset` sets the default session.
 
-After the installation the script is on the machine as `ulook`. Every
-command is run with `sudo`.
+After the installation the script is on the machine as `ulook`. Type the
+command as it stands below: it asks for your password once, at the
+beginning, through `sudo`. Without it nothing is done. `--help` asks for
+nothing.
+
+`sudo ulook` works too where `sudo` looks for commands below
+`/usr/local`. Debian 13 does; forky and sid no longer do and answer
+"command not found". Versions up to 1.0.8 have to be started there once
+as `sudo /usr/local/sbin/ulook --update`.
 
 ## 15. Commands
 
-| Command                  | What it does                                                                                                 |
-|--------------------------|--------------------------------------------------------------------------------------------------------------|
-| `sudo ulook`             | installs the look; when it is already installed, the same as `--update`                                      |
-| `sudo ulook --update`    | repairs the look and updates it from Ubuntu's archive                                                        |
-| `sudo ulook --reset`     | does what `--update` does, then returns what the look brought to Ubuntu's defaults, for the user who runs it |
-| `sudo ulook --uninstall` | removes everything the script wrote or installed                                                             |
-| `ulook --help`           | shows the usage, the steps, what it found on this system and the short disclaimer; changes nothing           |
+| Command             | What it does                                                                                                 |
+|---------------------|--------------------------------------------------------------------------------------------------------------|
+| `ulook`             | installs the look; when it is already installed, the same as `--update`                                      |
+| `ulook --update`    | repairs the look and updates it from Ubuntu's archive                                                        |
+| `ulook --reset`     | does what `--update` does, then returns what the look brought to Ubuntu's defaults, for the user who runs it |
+| `ulook --uninstall` | removes everything the script wrote or installed                                                             |
+| `ulook --help`      | shows the usage, the steps, what it found on this system and the short disclaimer; changes nothing           |
 
 The script has no other options.
 
@@ -428,7 +435,7 @@ The script asks only for "yes" or "no". It asks for no data.
 ## 17. Update and repair
 
 - Nothing is updated by itself. The script sets up no timer and no hook.
-- Run `sudo ulook --update` to get Ubuntu's updates of the look, and
+- Run `ulook --update` to get Ubuntu's updates of the look, and
   after an upgrade of Debian that changed GNOME's version.
 - Every run rebuilds the look from verified packages. A damaged, missing
   or changed file of the look does not survive a run.
@@ -452,11 +459,11 @@ The script asks only for "yes" or "no". It asks for no data.
 
 ## 18. Upgrading Debian
 
-| Case                                                               | Recommended                                                                                                                                                                                 |
-|--------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Ordinary upgrades within a Debian release                          | nothing                                                                                                                                                                                     |
-| Upgrades that change GNOME's major version (sid, the next release) | `sudo ulook --update` afterwards. Until then the Ubuntu session does not start: the login screen comes back. Choose Debian's own session there (the gear button), log in and run the update |
-| Upgrade to a new Debian release                                    | `sudo ulook --uninstall` before the upgrade; a new install after it, with the newest script                                                                                                 |
+| Case                                                               | Recommended                                                                                                                                                                            |
+|--------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Ordinary upgrades within a Debian release                          | nothing                                                                                                                                                                                |
+| Upgrades that change GNOME's major version (sid, the next release) | `ulook --update` afterwards. Until then the Ubuntu session does not start: the login screen comes back. Choose Debian's own session there (the gear button), log in and run the update |
+| Upgrade to a new Debian release                                    | `ulook --uninstall` before the upgrade; a new install after it, with the newest script                                                                                                 |
 
 ## 19. Settings that have no page in Settings
 
@@ -482,7 +489,7 @@ gsettings get <b>org.gnome.shell.extensions.dash-to-dock</b> <b>dock-position</b
 gsettings reset <b>org.gnome.shell.extensions.dash-to-dock</b> <b>dock-position</b>
 </pre>
 
-`sudo ulook --reset` returns all settings that came with the look to
+`ulook --reset` returns all settings that came with the look to
 Ubuntu's values at once (section 20).
 
 ### Dock
@@ -736,7 +743,7 @@ session by itself.
 | `/usr/local/share/ulook.new/`, `/usr/local/share/ulook.old/`           | only while the script runs: the look being built, and the earlier look during the switch. After a run that was cut off, the first one stays with the record of the Debian packages until the next run |
 | `/usr/local/share/wayland-sessions/ubuntu.desktop`                     | the session entry of the login screen                                                                                                                                                                 |
 | `/usr/local/lib/systemd/user/gnome-session@ubuntu.target.d/`           | Ubuntu's session drop-in                                                                                                                                                                              |
-| `/usr/local/sbin/ulook`                                                | a copy of the script                                                                                                                                                                                  |
+| `/usr/local/bin/ulook`                                                 | a copy of the script                                                                                                                                                                                  |
 | `/var/cache/ulook/`                                                    | the downloaded packages and package lists; while the script runs also the unpacked packages                                                                                                           |
 | `/var/log/ulook.log`                                                   | record of the last run; readable by the administrator only                                                                                                                                            |
 | `/run/ulook.restart`                                                   | notes that a change waits for a restart; an empty file, gone with the restart                                                                                                                         |
@@ -806,6 +813,8 @@ with the decisions, is in `docs/11-exceptions.md`.
 
 Nothing is sent to any of them beyond the requests themselves.
 
+A proxy that is set for Debian's package manager is used for all of them.
+
 ## 26. Limits to know
 
 | Limit                                                                                                                                                                                             | Reason                                                                                               |
@@ -837,7 +846,7 @@ What to do:
 1. Restart the machine.
 2. On the login screen, select your user, open the session menu (the
    gear button) and choose Debian's own session, "GNOME".
-3. Log in and run `sudo ulook --update`. It rebuilds the look.
+3. Log in and run `ulook --update`. It rebuilds the look.
 
 Nothing is lost: no file, no setting, and nothing of Debian is changed.
 
@@ -848,12 +857,12 @@ Nothing is lost: no file, no setting, and nothing of Debian is changed.
 - To get back to Debian's desktop, choose Debian's session on the login
   screen. If the login screen no longer answers after a failed start of
   the Ubuntu session, restart the machine first (section 27).
-- To repair the look, run `sudo ulook --update`.
+- To repair the look, run `ulook --update`.
 - If the power failed during an installation, run the same command
   again. If the script then says that Debian's package manager reports
   a broken state, repair that first with `sudo dpkg --configure -a` and
   `sudo apt --fix-broken install`.
-- To remove it, run `sudo ulook --uninstall`.
+- To remove it, run `ulook --uninstall`.
 - Report problems to this project only, on the project's page. Do not
   include personal data in a report; the log holds none of your
   settings.

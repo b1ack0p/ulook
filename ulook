@@ -18,7 +18,7 @@
 # /usr/local or to /etc (except its AppArmor rule files), install snap,
 # Flatpak or a Canonical service.
 #
-# Usage: sudo ulook [--update | --reset | --uninstall | --help]
+# Usage: ulook [--update | --reset | --uninstall | --help]
 # Every change is shown first and made only after a "yes".
 #
 # Unofficial; not affiliated with Canonical, Ubuntu, Debian or GNOME.
@@ -28,7 +28,7 @@ set -Eeuo pipefail
 
 # ---------------------------------------------------------------- 2. Tables
 
-VERSION=1.0.8
+VERSION=1.0.9
 NAME=ulook
 
 LOOK=/usr/local/share/$NAME
@@ -40,7 +40,9 @@ LOG=/var/log/$NAME.log
 LOCK=/run/lock/$NAME.lock
 # There while a change of the look waits for a restart; the restart itself empties the folder.
 RESTART_MARK=/run/$NAME.restart
-SELF=/usr/local/sbin/$NAME
+SELF=/usr/local/bin/$NAME
+# Where versions up to 1.0.8 kept their copy; later Debian releases do not look there for sudo.
+SELF_OLD=/usr/local/sbin/$NAME
 ENTRY_KIND=wayland-sessions
 UNIT_KIND=lib/systemd/user
 ENTRY_DIR=/usr/local/share/$ENTRY_KIND
@@ -170,14 +172,17 @@ TERM_KEYS=(use-theme-colors background-color foreground-color)
 
 # -------------------------------------------------------------- 3. Messages
 
-MSG_USAGE="Usage: sudo $NAME [--update | --reset | --uninstall | --help]
+MSG_USAGE="Usage: $NAME [--update | --reset | --uninstall | --help]
 
   (no command)   install Ubuntu's UI and UX (look and behaviour) in a
                  separate session
   --update       repair and update the look
   --reset        repair, update and return the look to its first state
   --uninstall    remove everything $NAME installed
-  --help         show this text"
+  --help         show this text
+
+  Every command except --help needs administrator rights; without them
+  the password is asked for, by sudo."
 MSG_DISCLAIMER="Note:    $NAME is an unofficial project, not affiliated with Canonical,
          Ubuntu, Debian or GNOME.
 Warning: it comes without warranty; you use it at your own risk.
@@ -295,7 +300,7 @@ MSG_R_FETCHED="Downloaded packages"
 MSG_R_UPDATED="Updated packages"
 MSG_R_REPAIRED="Repaired paths"
 MSG_R_DEB="Installed from Debian"
-MSG_NEED_ROOT="Administrator rights are needed: run 'sudo $NAME%s'."
+MSG_NEED_ROOT="Administrator rights are needed, and sudo was not found: run the script as root."
 MSG_BUSY="Another run of $NAME is going. Only one run at a time."
 MSG_NO_TOOL="A needed tool is missing: %s. $NAME does not install tools."
 MSG_NOT_DEBIAN="This system is not Debian itself. Nothing was changed."
@@ -308,7 +313,7 @@ MSG_NO_SPACE="Not enough free space below %s: %s MB are needed."
 MSG_DPKG_BROKEN="Debian's package manager is in use by another program or reports a broken state. Wait until the other program has ended, or repair it first; $NAME does not repair Debian."
 MSG_FOREIGN="%s exists and was not written by $NAME. Move or remove it, then run $NAME again. Nothing was changed."
 MSG_NO_FILE="Run $NAME from a file, so that a copy can be kept at %s."
-MSG_OLDER_SELF="The installed copy (%s) is newer than this script (%s). Use 'sudo $NAME'. Nothing was changed."
+MSG_OLDER_SELF="The installed copy (%s) is newer than this script (%s). Use '$NAME'. Nothing was changed."
 MSG_BAD_SCRIPT="The downloaded script is not complete or not the announced version. Nothing was changed. Try again later."
 MSG_NO_NETWORK="Debian's sources or Ubuntu's archive could not be reached. Nothing was changed."
 MSG_OFFLINE="No network: the look is repaired from the cache. Newer packages could not be looked for."
@@ -348,7 +353,7 @@ MSG_RESET_SHORTCUT="The look's own shortcut is put back into the list of custom 
 MSG_Q_RESET="Clear these settings?"
 MSG_RESET_NONE="Nothing is installed. Nothing to reset."
 MSG_RESET_NO_USER="Start --reset through sudo, as the user whose settings are to be reset."
-MSG_RESET_LATE="The settings service did not answer. Some of these settings may not be cleared yet: run 'sudo ulook --reset' again."
+MSG_RESET_LATE="The settings service did not answer. Some of these settings may not be cleared yet: run '$NAME --reset' again."
 MSG_RESET_UNREAD="The settings could not be read again. They were left as they are."
 MSG_RESET_DONE="The settings of the Ubuntu session were reset."
 MSG_UNINSTALL_PLAN="Everything listed in step 3 is removed."
@@ -358,7 +363,7 @@ MSG_UNINSTALL_FOREIGN="Not written by $NAME, left in place: %s"
 MSG_UNINSTALL_DEFAULT="The default session of user %s on the login screen is put back to what it was before the install."
 MSG_UNINSTALL_NO_DEFAULT="The default session of user %s could not be put back. The login screen starts Debian's session by itself."
 MSG_Q_UNINSTALL="Remove the look?"
-MSG_UNINSTALL_KEPT="Kept, because other packages need it or it was there before: %s"
+MSG_UNINSTALL_KEPT="Kept, because other packages need it, it was there before or it is on hold: %s"
 MSG_DEBS_LEFT="Debian's package manager could not remove these packages; they stay: %s"
 MSG_UNINSTALL_DONE="$NAME was removed. Debian's own session is unchanged."
 MSG_UNINSTALL_LEFT="Nothing was installed. What an interrupted run had left was removed."
@@ -589,13 +594,13 @@ remove_own() {
 }
 
 # True when the installed copy is a newer script that a run downloaded before any look was installed.
-own_copy() { is_own "$CACHE" && cmp -s "$CACHE/$NAME.new" "$SELF"; }
+own_copy() { is_own "$CACHE" && cmp -s "$CACHE/$NAME.new" "${1:-$SELF}"; }
 
 # Reads a value of the state file.
 state_get() { [[ ! -f $LOOK/state ]] || sed -n "s/^$1=//p" "$LOOK/state"; }
 
 # True when a Debian package is installed.
-installed() { dpkg-query -W -f='${db:Status-Abbrev}' "$1" 2>/dev/null | grep -q '^ii'; }
+installed() { dpkg-query -W -f='${db:Status-Abbrev}' "$1" 2>/dev/null | grep -q '^.i'; }
 
 # Calls a method of the accounts service on the system's message bus; a busy disk can hold its answer back for minutes.
 accounts() {
@@ -643,8 +648,8 @@ look_gsettings() {
   XDG_DATA_DIRS=$STAGE/share:$DATA_DIRS GSETTINGS_BACKEND=memory gsettings "$@" 2>>"$LOG"
 }
 
-# Prints the packages that apt would remove together with the given ones.
-removal_of() { apt-get remove --simulate "$@" 2>>"$LOG" | awk '$1=="Remv"{print $2}' | sort; }
+# Prints the packages that apt would remove together with the given ones; none when the user has put one of them on hold.
+removal_of() { apt-get remove -y --simulate "$@" 2>>"$LOG" | awk '$1=="Remv"{print $2}' | sort; }
 
 # Sorts the Debian packages the script installed: those that can go without taking another package along, and those that stay.
 sort_debs() {
@@ -677,6 +682,12 @@ remove_debs() {
   quiet apt-get "${APT_WAIT[@]}" remove -y "${GO[@]}" && return 0
   say "$MSG_DEBS_LEFT" "${GO[*]}"
   return 1
+}
+
+# Notes a change of the look, right before it is made: a run cut off after it leaves the note for the next one.
+note_change() {
+  CHANGED=1
+  : >"$RESTART_MARK"
 }
 
 # Restarts the machine after a countdown: Enter restarts at once, Ctrl-C cancels; without a terminal it only names the command.
@@ -733,10 +744,17 @@ cleanup() {
   exit "$status"
 }
 
+# Starts the script again through sudo, by its full path: sudo does not find commands below /usr/local on every release.
+become_root() {
+  [[ -f $0 ]] || die "$MSG_NO_FILE" "$SELF"
+  command -v sudo >/dev/null || die "$MSG_NEED_ROOT"
+  exec sudo -- bash "$(realpath "$0")" "$@"
+}
+
 # Takes the lock and opens the log; what the run writes is readable by every user, whatever the caller's mask.
 begin() {
   COMMAND=${1:-}
-  ((EUID == 0)) || die "$MSG_NEED_ROOT" "${1:+ $1}"
+  ((EUID == 0)) || become_root ${1:+"$1"}
   umask 022
   exec 9>"$LOCK"
   flock -n 9 || die "$MSG_BUSY"
@@ -843,7 +861,7 @@ check_system() {
   did "$ST_OK"
   doing "$MSG_C_SHELL"
   dpkg-query -W -f='${db:Status-Abbrev} ${Maintainer}' "$SHELL_PKG" 2>/dev/null |
-    grep -q '^ii .*debian\.\(org\|net\)' || die "$MSG_NO_SHELL"
+    grep -q '^.i .*debian\.\(org\|net\)' || die "$MSG_NO_SHELL"
   did "$ST_OK"
   doing "$MSG_C_WAYLAND"
   grep -qs '^Exec=.*gnome-session' "$SYS_ENTRY_DIR"/*.desktop || die "$MSG_NO_WAYLAND"
@@ -945,6 +963,8 @@ private_apt() {
     "$a/state/lists/partial" "$a/cache/archives/partial" "$CACHE/debs"
   touch "$a/state/status"
   for_apt "$a/state/lists/partial" "$a/cache/archives/partial" "$CACHE/debs"
+  # For the administrator only: the address of a proxy can hold a password.
+  install -m 600 /dev/null "$CACHE/apt.conf"
   cat >"$CACHE/apt.conf" <<EOF
 Dir::Etc "$a/etc";
 Dir::Etc::main "$a/etc/apt.conf";
@@ -962,6 +982,8 @@ APT::Architecture "$ARCH";
 APT::Architectures { "$ARCH"; };
 Acquire::Languages "none";
 EOF
+  # A proxy set for Debian's package manager holds here too.
+  apt-config dump 2>>"$LOG" | grep -i '^Acquire::[^ ]*proxy' >>"$CACHE/apt.conf" || true
 }
 
 # After a "yes", has Debian's package manager read its lists anew, for the packages named.
@@ -1562,14 +1584,17 @@ compile_all() {
 
 # Writes the state file; packages installed from Debian and the note of the default session are carried over.
 write_state() {
-  local deb
+  local deb left=()
+  # A package that the cut-off run did not come to install needs no record any more.
+  for deb in "${LEFT_DEBS[@]}"; do ! installed "$deb" || left+=("$deb"); done
+  LEFT_DEBS=("${left[@]}")
   {
     printf 'version=%s\nseries=%s\nrelease=%s\nended=%s\nshell_major=%s\ndate=%s\n' \
       "$VERSION" "$SERIES" "$RELEASE" "$ENDED" "$SHELL_MAJOR" "$(date +%F)"
     printf 'pkg=%s\n' "${VERSIONS[@]}"
     [[ -z $NO_TERMINAL ]] || printf 'no_terminal=%s\n' "$NO_TERMINAL"
     grep -E '^(deb|default_[a-z]+)=' "$LOOK/state" 2>/dev/null || true
-    for deb in "${LEFT_DEBS[@]}"; do ! installed "$deb" || printf 'deb=%s\n' "$deb"; done
+    for deb in "${LEFT_DEBS[@]}"; do printf 'deb=%s\n' "$deb"; done
   } >"$STAGE/state"
 }
 
@@ -1889,13 +1914,13 @@ compare_look() {
   done
 }
 
-# Switches the staging folder in and writes the paths outside it, the session entry last; a difference in the look or a new Debian package counts as a change.
+# Switches the staging folder in and writes the paths outside it, the session entry last; a difference in the look or a new Debian package, one of a cut-off run included, counts as a change.
 activate() {
   local path self entry=$ENTRY_DIR/$SESSION.desktop unit=$UNIT_DIR/$DROPIN rules=() before
   self=$(realpath "$0")
   before=$(rules_sum)
   compare_look "$self" "$entry" "$unit"
-  ((SAME && ${#NEW_DEBS[@]} == 0)) || CHANGED=1
+  ((SAME && ${#NEW_DEBS[@]} + ${#LEFT_DEBS[@]} == 0)) || note_change
   doing "$MSG_A_SWITCH"
   cp -a "$LOOK/manifest" "$STAGE/manifest" 2>/dev/null || : >"$STAGE/manifest"
   remove_own "$OLD"
@@ -1906,6 +1931,7 @@ activate() {
   doing "$MSG_A_PATHS"
   place dir "$unit" "$LOOK/unit"
   [[ $self == "$SELF" ]] || place file "$SELF" "$self" 755
+  ! own_copy "$SELF_OLD" || rm -f "$SELF_OLD"
   mapfile -t rules < <(rule_paths "$LOOK")
   for path in "${rules[@]}"; do
     place file "$path" "$LOOK/apparmor/$(basename "${path%/*}" .d)"
@@ -1929,7 +1955,7 @@ activate() {
 
 # Offers a newer script when the project's repository has one.
 offer_newer() {
-  local file=$CACHE/version newer
+  local file=$CACHE/version newer old=0
   rm -f "$file"
   doing "$MSG_C_NEWER"
   if ! quiet "$APT_HELPER" download-file "$VERSION_URL" "$file"; then
@@ -1945,11 +1971,13 @@ offer_newer() {
   say "$MSG_NEWER" "$newer" "$VERSION" "$REPO_URL"
   ask "$MSG_Q_NEWER" || return 0
   doing "$NAME $newer"
+  ! own_copy "$SELF_OLD" || old=1
   rm -f "$CACHE/$NAME.new"
   quiet "$APT_HELPER" download-file "$SCRIPT_URL" "$CACHE/$NAME.new" || die "$MSG_NO_NETWORK"
   grep -qxF "VERSION=$newer" "$CACHE/$NAME.new" || die "$MSG_BAD_SCRIPT"
   quiet bash -n "$CACHE/$NAME.new" || die "$MSG_BAD_SCRIPT"
   install -D -m 755 "$CACHE/$NAME.new" "$SELF"
+  ((old == 0)) || rm -f "$SELF_OLD"
   did "$ST_DOWNLOADED"
   say "$MSG_NEWER_DONE" "$newer"
   exec bash "$SELF" ${COMMAND:+"$COMMAND"}
@@ -2051,6 +2079,7 @@ clear_settings() {
   local path
   [[ -n $RESET_USER ]] || return 0
   doing "$(fmt "$MSG_S_DB" "$RESET_USER")"
+  if ((${#RESET_PATHS[@]})) || [[ -n $SHORTCUTS ]]; then note_change; fi
   if [[ -S $RUN_USER/$RESET_UID/bus ]]; then
     for path in "${RESET_PATHS[@]}"; do
       change_dconf "$RESET_USER" "$RESET_UID" reset "$path" || die "$MSG_RESET_LATE"
@@ -2059,7 +2088,6 @@ clear_settings() {
   elif ((${#RESET_PATHS[@]})) || [[ -n $SHORTCUTS ]]; then
     rebuild_settings
   fi
-  ((${#RESET_PATHS[@]} == 0)) && [[ -z $SHORTCUTS ]] || CHANGED=1
   did "$ST_CLEARED"
 }
 
@@ -2279,7 +2307,6 @@ cmd_install() {
   step 7
   install_debs
   activate
-  ((CHANGED == 0)) || : >"$RESTART_MARK"
   work "$MSG_A_TIDY" "$ST_DONE" tidy_cache
   if [[ -n $DEFAULT_USER ]]; then
     doing "$(fmt "$MSG_A_DEFAULT" "$DEFAULT_USER")"
@@ -2297,11 +2324,7 @@ announce_restart() {
 
 # Ends a run: the restart when this run or an earlier one changed the look, then the status of a declined update.
 finish() {
-  if ((CHANGED)); then
-    : >"$RESTART_MARK"
-  elif ((DUE)); then
-    say "$MSG_SUM_DUE"
-  fi
+  ((CHANGED || DUE == 0)) || say "$MSG_SUM_DUE"
   ((CHANGED + DUE == 0)) || restart
   ((DECLINED == 0)) || exit 3
 }
@@ -2349,9 +2372,9 @@ find_installed() {
     CHANGED=1
     default_plan
     mapfile -t WRITTEN < <(tac "$LOOK/manifest" 2>/dev/null)
-  elif own_copy; then
+  elif own_copy || own_copy "$SELF_OLD"; then
     row "$MSG_S_LOOK" "$ST_PARTLY"
-    WRITTEN=("$SELF")
+    for path in "$SELF" "$SELF_OLD"; do ! own_copy "$path" || WRITTEN+=("$path"); done
   else
     row "$MSG_S_LOOK" "$ST_ABSENT"
   fi
@@ -2432,8 +2455,8 @@ cmd_uninstall() {
   step 6
   say "$MSG_NOTHING"
   step 7
+  ((CHANGED == 0)) || note_change
   remove_written
-  ((CHANGED == 0)) || : >"$RESTART_MARK"
   [[ $DEFAULT_DONE != back ]] || doing "$(fmt "$MSG_A_DEFAULT" "$DEFAULT_USER")"
   default_back "$before"
   if [[ $DEFAULT_DONE == back ]]; then did "$ST_BACK"; elif [[ -n $CURRENT ]]; then did "$ST_FAILED"; fi
