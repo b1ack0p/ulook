@@ -455,7 +455,8 @@ The script asks only for "yes" or "no". It asks for no data.
   with the same command. (Versions up to 1.0.5 end at this point; run
   the command once more.)
 - The script does not repair Debian. When Debian's package manager
-  reports a broken state of its own, the script stops and says so.
+  reports a broken state of its own, the script stops and says so. When
+  another program is installing packages, the script waits for it.
 
 ## 18. Upgrading Debian
 

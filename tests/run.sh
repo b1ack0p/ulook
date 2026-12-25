@@ -817,8 +817,11 @@ check "release: a later search reads only the series that fits" \
 mkdir -p "$T/kept/look" "$T/kept/cache/debs"
 echo good >"$T/kept/cache/debs/p_1.deb"
 printf 'pkg=p 1 x/p_1.deb 5 sha256:%s\n' "$(sha256sum <"$T/kept/cache/debs/p_1.deb" | cut -d' ' -f1)" >"$T/kept/look/state"
-KEEP='LOOK=$T/kept/look CACHE=$T/kept/cache; keep_installed; fetch_packages'
+echo series=fits >>"$T/kept/look/state"
+KEEP='LOOK=$T/kept/look CACHE=$T/kept/cache SERIES=${SERIES:-fits}; keep_installed; fetch_packages'
 check "declined update: the installed versions come from the cache" "$(run "$KEEP" >/dev/null 2>&1; echo $?)" 0
+check "declined update: a look of another release is left as it is, and the run ends" \
+  "$(run "SERIES=other; $KEEP; echo went-on" 2>&1 | grep -cE 'stays as it is. It is from|went-on')$(run "SERIES=other; $KEEP" >/dev/null 2>&1; echo $?)" 13
 echo bad >"$T/kept/cache/debs/p_1.deb"
 check "declined update: with a damaged cache the look is left as it is, without an error" "$(run "$KEEP" >/dev/null 2>&1; echo $?)" 3
 : >"$T/kept/cache/debs/old_1.deb"
@@ -826,6 +829,13 @@ mkdir -p "$T/kept/cache/unpack/p"
 run 'CACHE=$T/kept/cache PKGS=(p) CAND=([p]="1 x/p_1.deb 5 z"); tidy_cache'
 check "cache: unpacked files and unused packages go, used ones stay" \
   "$(cd "$T/kept/cache" && find . -mindepth 1 | sort | tr '\n' ' ')" "./debs ./debs/p_1.deb "
+
+# Debian's package manager: the first audits find a package half installed, as while another program installs it.
+BUSY='echo 0 >"$T/audits"; apt-get() { :; }; dpkg() { local n=$(($(<"$T/audits") + 1)); echo "$n" >"$T/audits"; ((n > HALF)) || echo half; }; dpkg_ok && echo ok || echo broken'
+check "package manager: another program's work is waited for" "$(run "HALF=1; $BUSY")" ok
+check "package manager: a broken state ends the check" "$(run "HALF=9; $BUSY")$(<"$T/audits")" broken3
+check "package manager: a lock that is not let go ends it at once" \
+  "$(run "HALF=0; ${BUSY/apt-get() \{ :;/apt-get() \{ return 100;}")$(<"$T/audits")" broken0
 
 # Ends a run by a signal while its Debian packages are not yet recorded in the look; prints the status and what was removed.
 interrupted() {
@@ -1038,6 +1048,9 @@ check "uninstall: a running settings service is emptied before its file is remov
     run "$GONE; RUN_USER=\$T/gone/run; need_consent() { :; }; user_dconf() { [[ -e \$T/gone/home/.config/dconf/ulook ]] && echo \"\$*\" >\$T/gone.reset; }; cmd_uninstall" >/dev/null
     cat "$T/gone.reset"; [[ -e $W/home/.config/dconf/ulook ]] && echo left; rm -rf "$W/run")" "u 1 reset -f /"
 check "uninstall: only what the script wrote is gone" "$(cd "$W" && find . -type f | sort | tr '\n' ' ')" "./home/.config/dconf/user ./out/foreign "
+
+check "uninstall: with nothing there it says so, asks nothing and leaves no record" \
+  "$(run "$GONE; log x; ask() { echo ASKED; }; cmd_uninstall" | grep -cE '^Nothing is installed|ASKED')$([[ -e $W/log ]] && echo log)" 1
 
 # ----------------------------------------------------------------- result
 

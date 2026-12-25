@@ -1,4 +1,4 @@
-# ulook 1.0.11 — 4. Decisions
+# ulook 1.0.12 — 4. Decisions
 
 Index: [README.md](README.md).
 
@@ -8,7 +8,7 @@ they are kept because the other documents refer to them. How a decision
 is carried out is described in [05-structure.md](05-structure.md) and
 [06-algorithm.md](06-algorithm.md).
 
-All decisions are made (D1 to D111). None is open. D27 was replaced by
+All decisions are made (D1 to D114). None is open. D27 was replaced by
 D76 and D85 by D89; they are no longer listed.
 
 ## 4.1 Decisions
@@ -159,6 +159,9 @@ D76 and D85 by D89; they are no longer listed.
 | D109 | Version 1.0.10 changes no behaviour: repeated code is written once, comments are shortened to the coding standard (D64) | 5 |
 | D110 | The script names no other file of the project: no document, no rule number, no decision number. Its comments explain themselves, and where it points the user to more it gives the project's address. References between the documents and the README stay | 5, 6 |
 | D111 | Version 1.0.11 brings D110 | – |
+| D112 | After a "no" to the updates, the look is repaired from the cache only when it is of the release the run has chosen. After an upgrade of Debian that brought another GNOME Shell it is not: the look is left as it is, the script says so and the run ends | 1, 6 |
+| D114 | `--uninstall` asks nothing when nothing of the script's is there: it says that nothing is installed and ends | 5, 6 |
+| D113 | Version 1.0.12 brings D112 and D114, and waits for another program that is installing packages, as 06-algorithm 6.2 says, instead of taking its work for a broken state | – |
 | D55 | The repository is public. Its address is <https://github.com/b1ack0p/ulook> and stands in the script's tables. (First decided as an account named after the project; changed at publication) | – |
 | D56 | The project and its command are named `ulook` | – |
 

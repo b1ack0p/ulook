@@ -1,4 +1,4 @@
-# ulook 1.0.11 — 6. Algorithm
+# ulook 1.0.12 — 6. Algorithm
 
 Index: [README.md](README.md). State: decided; the checks of
 [07-verification.md](07-verification.md) have passed. This document describes what
@@ -56,7 +56,7 @@ without it their record would be lost with the look (D98).
 |---|---|---|---|
 | Run with administrator rights | yes | yes | start again through `sudo` (D108); stop without it |
 | No other run of the script is going (D60) | yes | yes | stop |
-| Debian's package manager is not busy and reports no broken state. When another program holds it, the script waits up to a minute for it | yes | only when the record names packages of Debian (D98) | stop |
+| Debian's package manager is not busy and reports no broken state. When another program holds it, the script waits up to a minute for it; a package that is half installed is looked at three times, each time after waiting, before the state counts as broken (D113) | yes | only when the record names packages of Debian (D98) | stop |
 | The system is Debian itself, not a system derived from it (D38) | yes | no | stop |
 | GNOME Shell is installed and is Debian's own package (D22) | yes | no | stop |
 | The Debian release is not older than the oldest supported one (D12, D69). A release without a number (the next release, sid) counts as newer | yes | no | stop, naming the oldest supported release |
@@ -186,7 +186,7 @@ written (D68).
 | The downloaded script is not complete, or not of the announced version | it is not installed, and the run ends with an error |
 | `--update` without an installed look | acts as an install |
 | `--reset` without an installed look | ends and says that nothing is installed |
-| `--uninstall` without an installed look | removes what an interrupted run may have left, a newer script that was installed before any look included, and says so. A look that an interrupted switch left in the `.old` folder is put back first and then removed as an installed one |
+| `--uninstall` without an installed look | with nothing there, ends and says that nothing is installed (D114). Otherwise removes what an interrupted run may have left, a newer script that was installed before any look included, and says so. A look that an interrupted switch left in the `.old` folder is put back first and then removed as an installed one |
 | `--reset` started without a calling user (not through `sudo`) | ends and says that the user must start it through `sudo` |
 | The look is rebuilt while a user is in the Ubuntu session | when the rebuilt look differs, the run ends with the restart of 6.5.5; when it is the same, nothing in the running session changes |
 | More than one command, or an unknown one | usage is shown; nothing is done |
@@ -386,7 +386,7 @@ Fixed by D45 to D47, D58 and D65.
 | Install | disclaimer; Ubuntu release in use, with the release notice where its support has ended; packages to download and their size; Debian packages to install; where the look, the download cache and the record of the run are written; on a first install, the user for whom the Ubuntu session becomes the default session (D62) | Continue? | nothing has changed |
 | Install and `--update`, when the release's default terminal is not installed and was not declined before (D65, D92) | the terminal's name; that it is Debian's own package; that a "no" is remembered | Install this terminal? | the run goes on without it |
 | Install and `--update`, when the code of the extensions just downloaded uses a library that no extension package names and the machine lacks (D95) | the Debian packages to install | Continue? | the run ends; nothing has changed |
-| `--update`, newer Ubuntu packages or missing Debian packages | each package with installed and new version; download size; Debian packages to install | Apply these updates? | the installed look stays; the repair from the cache is still done. When the cache lacks one of the installed packages, the look is left as it is, the script says so and the run ends |
+| `--update`, newer Ubuntu packages or missing Debian packages | each package with installed and new version; download size; Debian packages to install | Apply these updates? | the installed look stays; the repair from the cache is still done. When the cache lacks one of the installed packages, or the look is of another Ubuntu release than the one chosen now (D112), the look is left as it is, the script says so and the run ends |
 | `--update`, newer script | installed and new version; link to the project's repository | Download and install it, and go on with it? | the installed script stays |
 | Any command, when a needed Debian package cannot be found (D58) | the package; that the lists are refreshed from Debian's own sources and that nothing is upgraded | Refresh Debian's package lists? | the run ends; nothing has changed |
 | `--reset` (D47) | the settings of the Ubuntu session to be cleared, with their present values, or that there are none; that Ubuntu's defaults come back for them; that every other setting, Debian's settings and the user's own files stay as they are (D68, D89) | Clear these settings? | nothing has changed |

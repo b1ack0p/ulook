@@ -28,7 +28,7 @@ set -Eeuo pipefail
 
 # ---------------------------------------------------------------- 2. Tables
 
-VERSION=1.0.11
+VERSION=1.0.12
 NAME=ulook
 
 LOOK=/usr/local/share/$NAME
@@ -340,6 +340,7 @@ MSG_Q_INSTALL="Continue?"
 MSG_Q_UPDATE="Apply these updates?"
 MSG_UPDATE_KEPT="The installed look stays. It is repaired from the cache."
 MSG_UPDATE_LEFT="The installed look stays as it is. It cannot be repaired without a download: %s"
+MSG_UPDATE_OTHER="The installed look stays as it is. It is from Ubuntu %s, for GNOME Shell %s, and cannot be repaired for this system without the update."
 MSG_PLAN_RESTART="If the run changes the look, the machine restarts at the end, after a countdown of %s seconds that Ctrl-C cancels. Save your work first."
 MSG_TERMINAL="Ubuntu's default terminal in this release is %s. It is not installed. Debian's own package of it can be installed. A \"no\" is remembered; the package can be installed later with apt."
 MSG_Q_TERMINAL="Install this terminal?"
@@ -367,6 +368,7 @@ MSG_UNINSTALL_KEPT="Kept, because other packages need it, it was there before or
 MSG_DEBS_LEFT="Debian's package manager could not remove these packages; they stay: %s"
 MSG_UNINSTALL_DONE="$NAME was removed. Debian's own session is unchanged."
 MSG_UNINSTALL_LEFT="Nothing was installed. What an interrupted run had left was removed."
+MSG_UNINSTALL_NONE="Nothing is installed. Nothing to remove."
 MSG_NO_CONSENT="Nothing was changed."
 MSG_NO_TTY="No terminal: the question cannot be asked, and the answer counts as no."
 MSG_STEP="%s. %s"
@@ -860,8 +862,16 @@ keep_left() {
   printf '%s\n' "${keep[@]}" >"$STAGE/state"
 }
 
-# True when Debian's package manager is free and in order.
-dpkg_ok() { [[ -z $(dpkg --audit 2>&1) ]] && quiet apt-get "${APT_WAIT[@]}" check; }
+# True when Debian's package manager is free and in order; another program at work can look like a broken state.
+dpkg_ok() {
+  local try
+  for try in 1 2 3; do
+    log "package manager: try $try"
+    quiet apt-get "${APT_WAIT[@]}" check || return 1
+    [[ -n $(dpkg --audit 2>&1) ]] || return 0
+  done
+  return 1
+}
 
 # True when GNOME Shell is installed from Debian's own package.
 shell_ok() {
@@ -2157,9 +2167,13 @@ look_state() {
   row "$MSG_S_EXT" "$(count_dirs "$LOOK/share/$EXT_DIR")"
 }
 
-# After a "no" to an update: rebuilds the installed versions from the cache, or ends when it lacks one.
+# After a "no" to an update: rebuilds the installed versions from the cache, or ends when that cannot be done.
 keep_installed() {
   local pkg rest lacking=()
+  if [[ $(state_get series) != "$SERIES" ]]; then
+    say "$MSG_UPDATE_OTHER" "$(state_get release)" "$(state_get shell_major)"
+    exit 3
+  fi
   DECLINED=1 PKGS=() VERSIONS=() FETCH=() DEBS=() NEW_DEBS=() CAND=() UPDATED=()
   while read -r pkg rest; do
     PKGS+=("$pkg") VERSIONS+=("$pkg $rest")
@@ -2450,6 +2464,13 @@ cmd_uninstall() {
   ((CHANGED == 0)) || ending=$MSG_UNINSTALL_DONE
   before=$(state_get default_before)
   mapfile -t debs < <({ state_get deb; printf '%s\n' "${LEFT_DEBS[@]}"; } | grep . | sort -u)
+  # The record of this very run is always there.
+  if [[ ${PRESENT[*]} == "$LOG" && ${#debs[@]} == 0 && ! -e $db ]]; then
+    say "$MSG_UNINSTALL_NONE"
+    rm -f "$LOG" "$LOCK"
+    LOG=/dev/null
+    return 0
+  fi
   if ((${#debs[@]})); then
     expect "$MSG_C_DPKG" "$MSG_DPKG_BROKEN" dpkg_ok
   fi
