@@ -1,4 +1,4 @@
-# ulook 1.0.10 — 6. Algorithm
+# ulook 1.0.11 — 6. Algorithm
 
 Index: [README.md](README.md). State: decided; the checks of
 [07-verification.md](07-verification.md) have passed. This document describes what
@@ -37,7 +37,7 @@ defined once.
 | 7. Fetch | private apt, download, verification, unpacking |
 | 8. Build | assembling the look's folder in a staging folder |
 | 9. Generate | the generated files of 05-structure, 5.7 |
-| 10. Exceptions | the code that exists only for an exception to a rule (D80): Debian's logo, the terminal's colours, the terminal's shortcut, the AppArmor rules. The section opens with the list of all exceptions, each with its rule, its decision and the functions that carry it |
+| 10. Exceptions | the code that exists only for an exception to a rule (D80): Debian's logo, the terminal's colours, the terminal's shortcut, the AppArmor rules. The section opens with the list of all exceptions in plain words, each with the functions that carry it; the rule and the decision behind each are in 11-exceptions (D110) |
 | 11. Verify | checks on the staging folder |
 | 12. Activate | switching the staging folder in, writing the outside paths |
 | 13. Commands | install, update, reset, uninstall, help |
@@ -400,7 +400,7 @@ Fixed by D45 to D47, D58 and D65.
 | Restart | not a question: the countdown of 6.5.5 restarts when the time is up (D78) |
 | Never asked | anything other than consent; the script asks for no data |
 | Before a question | the script only reads, into its cache: package lists, the two Debian packages of D48, one version number |
-| Disclaimer | the short form of 08-notices 8.2, with the pointer to the README |
+| Disclaimer | the short form of 08-notices 8.2, with the project's address (D110) |
 
 ## 6.15 What a run shows
 

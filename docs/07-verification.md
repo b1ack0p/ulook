@@ -1,4 +1,4 @@
-# ulook 1.0.10 — 7. Verification
+# ulook 1.0.11 — 7. Verification
 
 Index: [README.md](README.md).
 
@@ -140,7 +140,7 @@ the README are taken at level 2 (D52).
 
 | Level | State |
 |---|---|
-| 1 | passed: 249 tests, syntax check and static analysis |
+| 1 | passed: 250 tests, syntax check and static analysis |
 | 2 | passed on Debian 13, the next release and sid, except C18. With the final script: the cycle of uninstall, install, `--update`, damage, repair, repeated run, `--reset`, uninstall and install ends with 0 at every step, and files, packages, package sources, Debian's settings database and the home folder are identical before the install and after the uninstall |
 | Comparison with real Ubuntu 25.04 and 26.10 | the files of the extensions, themes, fonts and wallpapers are identical, except the slide show of the wallpapers, whose paths are fitted since version 1.0.4 (D21), the icons that carry Debian's logo (D73) and the Shell's two style sheets of D79, which Debian has besides; the generic font names give the same fonts; of about 1350 settings values that both systems have, 13 differ, each explained (record, seventh run). Repeated with the published script against the kept records of the two Ubuntu installations (record, twenty-fourth run) |
 | 3 | one real machine, Debian 13: install, `--update` three times, daily use in the Ubuntu session, `--reset`, `--uninstall`. The Ubuntu session started by itself and the read-only checks passed. After `--reset` the session was at its first state. After `--uninstall` Debian's own session started by itself with its look and settings as before; its settings database was unchanged, by checksum, through all of it; nothing of the look is left outside the user's home folder |

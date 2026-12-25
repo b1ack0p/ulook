@@ -1,4 +1,4 @@
-# ulook 1.0.10 — 8. Notices
+# ulook 1.0.11 — 8. Notices
 
 Index: [README.md](README.md). State: Decided (D35).
 
@@ -53,8 +53,8 @@ Short form for the script:
 
 > Note: ulook is an unofficial project, not affiliated with Canonical,
 > Ubuntu, Debian or GNOME.
-> Warning: it comes without warranty; you use it at your own risk. See
-> the README.
+> Warning: it comes without warranty; you use it at your own risk.
+> More: <https://github.com/b1ack0p/ulook>
 
 ## 8.3 Release notice
 

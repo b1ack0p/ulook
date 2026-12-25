@@ -28,7 +28,7 @@ set -Eeuo pipefail
 
 # ---------------------------------------------------------------- 2. Tables
 
-VERSION=1.0.10
+VERSION=1.0.11
 NAME=ulook
 
 LOOK=/usr/local/share/$NAME
@@ -49,7 +49,7 @@ ENTRY_DIR=/usr/local/share/$ENTRY_KIND
 UNIT_DIR=/usr/local/$UNIT_KIND
 UNIT_NAME='gnome-session@%s.target.d'
 MARKER=.$NAME
-# Rule files that confined desktop programs include; each reads additions from "<name>.d" (D86).
+# Rule files that confined desktop programs include; each reads additions from "<name>.d".
 APPARMOR_DIR=/etc/apparmor.d/abstractions
 APPARMOR_PARTS=(gtk fonts freedesktop.org dconf)
 APPARMOR_SERVICE=apparmor
@@ -186,7 +186,7 @@ MSG_USAGE="Usage: $NAME [--update | --reset | --uninstall | --help]
 MSG_DISCLAIMER="Note:    $NAME is an unofficial project, not affiliated with Canonical,
          Ubuntu, Debian or GNOME.
 Warning: it comes without warranty; you use it at your own risk.
-         See the README."
+         More: $REPO_URL"
 MSG_BANNER="$NAME %s: %s"
 MSG_CMD_INSTALL="install"
 MSG_CMD_UPDATE="repair and update"
@@ -377,7 +377,7 @@ MSG_SUM_LEFT="Left out:"
 MSG_WHY_ABSENT="not in Ubuntu's packages of this release"
 MSG_WHY_SHELL="not made for this GNOME Shell"
 MSG_WHY_UNKNOWN="not known to this $NAME"
-MSG_SUM_MORE="What Ubuntu's look cannot bring to Debian is listed in the README."
+MSG_SUM_MORE="What Ubuntu's look cannot bring to Debian is listed at $REPO_URL"
 MSG_SUM_LOGIN="The look is used by choosing \"%s\" on the login screen."
 MSG_SUM_DEFAULT="\"%s\" is now the default session of user %s on the login screen."
 MSG_SUM_NO_DEFAULT="The default session of user %s could not be set."
@@ -1620,26 +1620,21 @@ write_state() {
 
 # ----------------------------------------------------------- 10. Exceptions
 #
-# Every place where the script departs from one of the project's rules. The
-# rules are in docs/01-rules.md, the full list with reasons in
-# docs/11-exceptions.md and in the README.
-#
-#   Rule 3.6, files are used as they are:
-#     - paths fitted in copies of Ubuntu's files (D21): make_entry, make_mode,
-#       make_fonts, make_wallpaper_lists, fit_paths, in section 9
-#     - the terminal's colours, written as a setting (D72, D75): first_profile,
-#       terminal_colours
-#     - the terminal's shortcut, written as a setting (D81): terminal_command,
-#       terminal_shortcut
-#   Rule 3.7, nothing stands in for a missing part:
-#     - Debian's logo in the place of Ubuntu's (D8, D73): swap_logo
-#   Rule 4.2, no release number in the script:
-#     - the oldest supported Debian (D69): OLDEST_DEBIAN, in section 2
-#   Rule 4.4, Ubuntu's files are followed and nothing is assumed:
-#     - the extensions are taken by known name (D6): EXTENSIONS, in section 2
-#   Stated limit, nothing is written to /etc:
-#     - AppArmor rules that let confined programs read the look (D86):
-#       make_rules, check_rules, rule_paths, rule_source, reload_rules
+# The places where the script does more than take Ubuntu's files as they are:
+#   - paths are fitted in copies of Ubuntu's files, since nothing is written to
+#     /usr/share: make_entry, make_mode, make_fonts, make_wallpaper_lists,
+#     fit_paths, in section 9
+#   - the terminal's colours are written as a setting: first_profile,
+#     terminal_colours
+#   - the terminal's shortcut is written as a setting: terminal_command,
+#     terminal_shortcut
+#   - Debian's logo stands in the place of Ubuntu's: swap_logo
+#   - the oldest supported Debian is the one release number in the script:
+#     OLDEST_DEBIAN, in section 2
+#   - the extensions are taken by known name, so that none for snap or a
+#     Canonical service comes along: EXTENSIONS, in section 2
+#   - AppArmor rules, the only files in /etc, let confined programs read the
+#     look: make_rules, check_rules, rule_paths, rule_source, reload_rules
 
 # Writes the rules that let confined programs read the look and the session's settings.
 make_rules() {

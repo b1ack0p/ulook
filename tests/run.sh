@@ -53,6 +53,8 @@ check "no release name of Ubuntu or Debian" \
   "$(grep -ciwE 'plucky|questing|resolute|stonking|noble|oracular|trixie|forky|bookworm|duke' "$SCRIPT")" 0
 check "no version number of a release except the oldest Debian" \
   "$(grep -vE '^( *#|VERSION=)' "$SCRIPT" | grep -cE '\b(2[0-9]\.(04|10)|1[0-9])\b')" 1
+check "stands alone: no document, rule or decision of the project is named" \
+  "$(grep -cE '\b[CDF][0-9]+\b|\b[Rr]ule [0-9]|README|[a-z]\.md\b|\bdocs/' "$SCRIPT")" 0
 check "no colour code" "$(grep -ciE '#[0-9a-f]{6}\b' "$SCRIPT")" 0
 check "no theme, font or palette name as a value" \
   "$(grep -ciE "(=|')(yaru|ubuntu sans|adwaita)" "$SCRIPT")" 0
