@@ -334,6 +334,18 @@ check "pinned applications: only installed ones, in order" \
   "$(call installed_apps "[ 'zero_snap.desktop', 'one.desktop', 'two.desktop', 'three.desktop' ]")" \
   "['one.desktop','three.desktop']"
 
+# --------------------------------------------------------------- building
+
+# A package of Yaru's with the kinds of files the look takes, and one it does not.
+B='CACHE=$T/build STAGE=$T/build/new SYS_SHARE=/usr/share PKG_DATA=(yaru) WALL_PKGS=() FONT_PKGS=() EXTENSIONS=(); LOOK=$T/build/none'
+Y=$T/build/unpack/yaru/usr/share
+mkdir -p "$Y/themes/Sample" "$Y/gtksourceview-9/styles" "$Y/libgedit-gtksourceview-300/styles" "$Y/other" \
+  "$T/build/unpack/fonts-ubuntu/usr/share/fonts" "$T/build/unpack/ubuntu-session/usr/share/gnome-session/sessions"
+touch "$Y/themes/Sample/a" "$Y/gtksourceview-9/styles/Sample.xml" "$Y/libgedit-gtksourceview-300/styles/Sample.xml" "$Y/other/b"
+check "build: the kinds of the look are taken, text editor colours of every library version included, nothing else" \
+  "$(run "$B; build_look; cd \$STAGE/share && find . -type f | sort | tr '\n' ' '")" \
+  "./gtksourceview-9/styles/Sample.xml ./libgedit-gtksourceview-300/styles/Sample.xml ./themes/Sample/a "
+
 # ------------------------------------------------------------- generating
 
 U=$T/cache/unpack

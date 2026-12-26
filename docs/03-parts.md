@@ -1,4 +1,4 @@
-# ulook 1.0.12 — 3. Parts
+# ulook 1.0.13 — 3. Parts
 
 Index: [README.md](README.md).
 
@@ -22,7 +22,7 @@ with apt or dpkg, and their install scripts are never run (rule 1).
 | `ubuntu-settings` | its defaults files: Ubuntu's default values | theme, icon and font names, accent colour, window buttons, shortcuts, touchpad, power button, pinned applications, default wallpaper |
 | Ubuntu's package of the release's default terminal | its defaults file and its application entries | Ubuntu's colour palette as the terminal's default (D67); the command of the terminal's shortcut (D81) |
 | `gnome-settings-daemon-common` | one file: the daemon's settings list of keys | the keys and the name of the terminal's shortcut (D81) |
-| `yaru-theme-gtk` | whole package | Yaru look of GTK 3 applications, every accent colour, light and dark |
+| `yaru-theme-gtk` | everything but its scripts that change the settings of an earlier Ubuntu | Yaru look of GTK 3 applications, every accent colour, light and dark; Yaru's colour schemes for text editors (D115) |
 | `yaru-theme-icon` | whole package | Yaru icons and mouse pointer |
 | `yaru-theme-sound` | whole package | Yaru system sounds |
 | `yaru-theme-gnome-shell` | whole package | Yaru style of top bar, menus, quick settings, notifications, lock screen |

@@ -1,4 +1,4 @@
-# ulook 1.0.12 — 10. Plan of the README
+# ulook 1.0.13 — 10. Plan of the README
 
 Index: [README.md](README.md). State: Decided (D36). The README is
 written; this document holds its form and, for each section, the

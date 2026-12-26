@@ -1,4 +1,4 @@
-# ulook 1.0.12 — 7. Verification
+# ulook 1.0.13 — 7. Verification
 
 Index: [README.md](README.md).
 
@@ -108,6 +108,7 @@ and what was seen is in the project's record of the runs (7.7).
 | C50 | Packages on hold and a proxy (D106, D107). With GNOME Shell and a library of the look on hold, `--update` runs and asks nothing, and `--uninstall` leaves the library; with a proxy set for Debian's package manager, Ubuntu's archive is asked through it, and a plain user cannot read its password | D106, D107 | Passed on the three releases |
 | C51 | Started by a plain user, by name (D108): the password is asked for once, a wrong one changes nothing, `--help` asks for none; an update from 1.0.8 leaves no copy at the old place | D108 | Passed on the three releases; `sudo ulook` is found on Debian 13 only |
 | C52 | A look of another release (D112) and a busy package manager (D113). With the look of Debian 13 on the next release, a "no" to the updates leaves it untouched, a "yes" brings the new one, and without a network nothing changes; a run started while apt installs packages waits and goes on | D112, D113 | Passed: the look on the next release, the busy package manager on Debian 13 |
+| C53 | Yaru's colour schemes for text editors (D115): found by the library of Debian's text editor with the Ubuntu session's data folders and not with those of Debian's session; the text editor shows a file in Yaru's colours when the scheme is chosen; an update from 1.0.12 adds these files and changes no other | D115 | Passed on the three releases; the text editor itself on Debian 13 and the next release |
 
 ## 7.3 Where the checks run
 
@@ -131,7 +132,7 @@ State: Decided (D51).
 | Level | Where | What | Passed when |
 |---|---|---|---|
 | 1 | anywhere; no Debian and no network needed | syntax check and static analysis of the script; each function run against sample input written for the tests (a session entry, a Shell mode, defaults files, a release list, package lists in every known shape); every command with "yes", "no" and no terminal, the answers given through a terminal the test provides; a run answered with "no" leaves nothing behind | every test passes, without exception |
-| 2 | clean virtual machines: the matrix of 7.4 | checks C8 to C52 with the script; install, login, update, reset, uninstall; the variants | every check is recorded as a fact |
+| 2 | clean virtual machines: the matrix of 7.4 | checks C8 to C53 with the script; install, login, update, reset, uninstall; the variants | every check is recorded as a fact |
 | 3 | one real machine in daily use, last | install, login, daily use, update, uninstall | Debian's own session is the same before and after |
 
 The sample input holds no file of Ubuntu's (rule 3.3). Screenshots for
@@ -141,7 +142,7 @@ the README are taken at level 2 (D52).
 
 | Level | State |
 |---|---|
-| 1 | passed: 255 tests, syntax check and static analysis |
+| 1 | passed: 256 tests, syntax check and static analysis |
 | 2 | passed on Debian 13, the next release and sid, except C18. With the final script: the cycle of uninstall, install, `--update`, damage, repair, repeated run, `--reset`, uninstall and install ends with 0 at every step, and files, packages, package sources, Debian's settings database and the home folder are identical before the install and after the uninstall |
 | Comparison with real Ubuntu 25.04 and 26.10 | the files of the extensions, themes, fonts and wallpapers are identical, except the slide show of the wallpapers, whose paths are fitted since version 1.0.4 (D21), the icons that carry Debian's logo (D73) and the Shell's two style sheets of D79, which Debian has besides; the generic font names give the same fonts; of about 1350 settings values that both systems have, 13 differ, each explained (record, seventh run). Repeated with the published script against the kept records of the two Ubuntu installations (record, twenty-fourth run) |
 | 3 | one real machine, Debian 13: install, `--update` three times, daily use in the Ubuntu session, `--reset`, `--uninstall`. The Ubuntu session started by itself and the read-only checks passed. After `--reset` the session was at its first state. After `--uninstall` Debian's own session started by itself with its look and settings as before; its settings database was unchanged, by checksum, through all of it; nothing of the look is left outside the user's home folder |

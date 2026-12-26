@@ -161,6 +161,7 @@ it is about to use is no longer supported.
 | Feature                                                                                             | Kind    | From Ubuntu's                                                              |
 |-----------------------------------------------------------------------------------------------------|---------|----------------------------------------------------------------------------|
 | Yaru theme in GTK 3 applications                                                                    | UI      | `yaru-theme-gtk`                                                           |
+| Yaru's colours in the text editor's list of colour schemes; not the default, as on Ubuntu           | UI      | `yaru-theme-gtk`                                                           |
 | Yaru icons and mouse pointer                                                                        | UI      | `yaru-theme-icon`                                                          |
 | Yaru system sounds                                                                                  | UI      | `yaru-theme-sound`                                                         |
 | Yaru style of top bar, menus, quick settings and notifications                                      | UI      | `yaru-theme-gnome-shell`                                                   |

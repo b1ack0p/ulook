@@ -1,4 +1,4 @@
-# ulook 1.0.12 — 5. Structure
+# ulook 1.0.13 — 5. Structure
 
 Index: [README.md](README.md). The structure is decided (D21, D30, D32, D76).
 The checks named in the tables have passed
@@ -26,6 +26,7 @@ login screen
 | `/usr/local/share/ulook/` | the look's folder: everything below | folder |
 | `…/share/` | the data folder put in front for the Ubuntu session | Ubuntu's files |
 | `…/share/themes/`, `icons/`, `sounds/` | Yaru | Ubuntu's files, except the icon of the dock's applications button and the icons named after the distributor, which are Debian's logo (D73) |
+| `…/share/*gtksourceview-*/` | Yaru's colour schemes for text editors, one folder for each version of the library that reads them (D115) | Ubuntu's files |
 | `…/share/backgrounds/` | wallpapers | Ubuntu's files; in the slide shows the paths are fitted (D21) |
 | `…/share/gnome-background-properties/` | wallpaper lists | generated (D21) |
 | `…/share/gnome-shell/theme/` | Yaru's Shell style | Ubuntu's files |
@@ -80,6 +81,7 @@ runs the command. Debian's own settings database is never read or written.
 | Extensions | data folders | C7 |
 | Settings lists of the extensions | data folders, compiled in place | C7, C8 |
 | GTK theme, icons, pointer, sounds | data folders | C11 |
+| Colour schemes for text editors | data folders | C53 |
 | Wallpapers and their lists | data folders | C13 |
 | Fonts | font configuration named in the session entry (D76) | C12 |
 | Default values | settings profile named in the session entry (D30) | C9, C10 |

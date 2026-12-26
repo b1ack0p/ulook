@@ -28,7 +28,7 @@ set -Eeuo pipefail
 
 # ---------------------------------------------------------------- 2. Tables
 
-VERSION=1.0.12
+VERSION=1.0.13
 NAME=ulook
 
 LOOK=/usr/local/share/$NAME
@@ -134,7 +134,8 @@ APP_DIR=applications
 SHELL_THEME_DIR=gnome-shell/theme
 OVERRIDES='*.gschema.override'
 ELF_MARK=$'\x7fELF'
-DATA_KINDS=("$THEME_DIR" "$ICON_DIR" sounds "$WALL_DIR" "$SHELL_THEME_DIR")
+# Patterns: the folders of the text editor colours carry the version of the library that reads them.
+DATA_KINDS=("$THEME_DIR" "$ICON_DIR" sounds "$WALL_DIR" "$SHELL_THEME_DIR" '*gtksourceview-*')
 
 BLOCKED_SCHEMAS='^(com\.ubuntu\.|com\.canonical\.|org\.gnome\.login-screen|org\.gnome\.crypto\.|org\.gnome\.Epiphany|org\.gnome\.desktop\.(privacy|lockdown)|org\.gnome\.system\.location)'
 BLOCKED_KEYS='^(lock-|idle-delay$|ubuntu-lock-)'
@@ -1303,17 +1304,20 @@ install_debs() {
 
 # Copies Ubuntu's files into the staging folder.
 build_look() {
-  local pkg kind ext src found u=$CACHE/unpack s=$STAGE/share
+  local pkg kind ext src dest found u=$CACHE/unpack s=$STAGE/share
   remove_own "$STAGE"
   make_own "$STAGE"
   keep_left
   mkdir -p "$s/$EXT_DIR" "$s/$MODE_DIR" "$s/$SCHEMA_DIR" "$s/$SESSION_DIR" "$STAGE/dconf/defaults.d"
   for pkg in "${PKG_DATA[@]}" "${WALL_PKGS[@]}"; do
     for kind in "${DATA_KINDS[@]}"; do
-      [[ ! -d $u/$pkg$SYS_SHARE/$kind ]] || {
-        mkdir -p "$s/$kind"
-        cp -a "$u/$pkg$SYS_SHARE/$kind/." "$s/$kind/"
-      }
+      # shellcheck disable=SC2231
+      for src in "$u/$pkg$SYS_SHARE"/$kind; do
+        [[ -d $src ]] || continue
+        dest=$s/${src#"$u/$pkg$SYS_SHARE/"}
+        mkdir -p "$dest"
+        cp -a "$src/." "$dest/"
+      done
     done
   done
   [[ -d $u/$PKG_FONTS$SYS_SHARE/$FONT_DIR ]] || die "$MSG_BAD_SHAPE" "$PKG_FONTS"
